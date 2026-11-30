@@ -3,6 +3,8 @@ import {
   buildAuditReportCsv,
   calledProgramReports,
   csvCell,
+  findingsFromReview,
+  ruleNotesFromDrafts,
 } from "./audit-report";
 import type { VerifyResponse } from "@/types/api";
 const verification: VerifyResponse = {
@@ -48,6 +50,81 @@ describe("audit report", () => {
       ],
     });
     expect(csv).toContain("MAIN.cbl,not_verified,Runner off,,,");
+  });
+  it("keeps output rows and lists rule notes and AI findings after them", () => {
+    const csv = buildAuditReportCsv(
+      verification,
+      [],
+      [{ program: "MAIN.cbl", note: "Line 12: OPEN INPUT" }],
+      [
+        {
+          file: "MAIN.cbl",
+          lines: "COBOL 36",
+          note: "Check the file.",
+          decision: "declined",
+        },
+      ],
+    );
+    expect(csv).toContain("\uFEFFprogram,status,error,line,cobol,python\r\n");
+    expect(csv).toContain("MAIN.cbl,verified,,1,hello,hello");
+    expect(csv).toContain(
+      "\r\n\r\nsection,program,lines,note,decision\r\nrule note,MAIN.cbl,,Line 12: OPEN INPUT,\r\nai finding,MAIN.cbl,COBOL 36,Check the file.,declined\r\n",
+    );
+  });
+  it("leaves the AI section empty when the project has no review", () => {
+    const csv = buildAuditReportCsv(
+      verification,
+      [],
+      [{ program: "MAIN.cbl", note: "Line 4: STOP RUN" }],
+    );
+    expect(csv).toContain("section,program,lines,note,decision");
+    expect(csv).toContain("rule note,MAIN.cbl,,Line 4: STOP RUN,");
+    expect(csv).not.toContain("ai finding,");
+  });
+  it("reads converter notes and marks saved AI findings open", () => {
+    expect(
+      ruleNotesFromDrafts([
+        { source_name: "MAIN.cbl", notes: ["Line 4: STOP RUN"] },
+      ]),
+    ).toEqual([{ program: "MAIN.cbl", note: "Line 4: STOP RUN" }]);
+    expect(
+      findingsFromReview({
+        project_id: "1",
+        run_id: "4",
+        status: "concerns",
+        model: "gemini-3.5-flash-lite",
+        files: [
+          {
+            source_name: "MAIN.cbl",
+            python_name: "MAIN.py",
+            matches: [
+              {
+                cobol_lines: [9],
+                python_lines: [3],
+                detail: "DISPLAY prints.",
+              },
+            ],
+            concerns: [
+              { cobol_lines: [12], python_lines: [], detail: "OPEN stays." },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        file: "MAIN.cbl",
+        lines: "COBOL 9; Python 3",
+        note: "DISPLAY prints.",
+        decision: "open",
+      },
+      {
+        file: "MAIN.cbl",
+        lines: "COBOL 12",
+        note: "OPEN stays.",
+        decision: "open",
+      },
+    ]);
+    expect(findingsFromReview(null)).toEqual([]);
   });
   it("deduplicates called programs and omits them when not compared", () => {
     const links = [

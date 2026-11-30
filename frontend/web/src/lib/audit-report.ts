@@ -1,6 +1,46 @@
-import type { DependencyLink, VerifyResponse } from "@/types/api";
-import { outputLines, verificationStatus } from "./format";
+import type {
+  AIReviewResponse,
+  ConvertedFile,
+  DependencyLink,
+  VerifyResponse,
+} from "@/types/api";
+import { formatLineList, outputLines, verificationStatus } from "./format";
 export type CalledProgram = { program: string; caller: string };
+export type AuditRuleNote = { program: string; note: string };
+export type AuditDecision = "approved" | "declined" | "open";
+export type AuditFinding = {
+  file: string;
+  lines: string;
+  note: string;
+  decision: AuditDecision;
+};
+export function ruleNotesFromDrafts(
+  files: Pick<ConvertedFile, "source_name" | "notes">[],
+): AuditRuleNote[] {
+  return files.flatMap((file) =>
+    file.notes.map((note) => ({ program: file.source_name, note })),
+  );
+}
+export function findingsFromReview(
+  review: AIReviewResponse | null,
+): AuditFinding[] {
+  if (!review) return [];
+  return review.files.flatMap((file) =>
+    [...(file.matches ?? []), ...(file.concerns ?? [])].map((finding) => ({
+      file: file.source_name,
+      lines: findingLines(finding.cobol_lines, finding.python_lines),
+      note: finding.detail,
+      decision: "open" as const,
+    })),
+  );
+}
+function findingLines(cobol: number[] = [], python: number[] = []) {
+  const parts = [
+    cobol.length ? `COBOL ${formatLineList(cobol)}` : "",
+    python.length ? `Python ${formatLineList(python)}` : "",
+  ].filter(Boolean);
+  return parts.join("; ");
+}
 export function calledProgramReports(
   verification: VerifyResponse | null,
   dependencies: DependencyLink[] = [],
@@ -29,6 +69,8 @@ export function csvCell(value: unknown) {
 export function buildAuditReportCsv(
   verification: VerifyResponse,
   calledPrograms: CalledProgram[] = [],
+  notes: AuditRuleNote[] = [],
+  findings: AuditFinding[] = [],
 ) {
   const rows: unknown[][] = [
     ["program", "status", "error", "line", "cobol", "python"],
@@ -49,6 +91,18 @@ export function buildAuditReportCsv(
         python[i] ?? "",
       ]);
   }
+  rows.push([]);
+  rows.push(["section", "program", "lines", "note", "decision"]);
+  for (const note of notes)
+    rows.push(["rule note", note.program, "", note.note, ""]);
+  for (const finding of findings)
+    rows.push([
+      "ai finding",
+      finding.file,
+      finding.lines,
+      finding.note,
+      finding.decision,
+    ]);
   return (
     "\uFEFF" +
     rows.map((row) => row.map(csvCell).join(",")).join("\r\n") +
