@@ -24,7 +24,7 @@ import { ProjectNotFound } from "@/components/layout/ProjectNotFound";
 import { FileTabs } from "./FileTabs";
 import { CodePanel } from "./CodePanel";
 import { ConversionProgress } from "./ConversionProgress";
-import { ModelSelector } from "./ModelSelector";
+import { ModelSelector, ModelSummaryButton } from "./ModelSelector";
 import { AuditReport } from "./AuditReport";
 import { formatRunStatus } from "@/lib/format";
 import { pythonTodoLine } from "@/lib/review-notes";
@@ -36,6 +36,7 @@ export function ConvertScreen() {
   const p = useProject(projectId || undefined),
     c = useConversion();
   const [view, setView] = useState<View>("both");
+  const [showModels, setShowModels] = useState(false);
   const [focusLine, setFocusLine] = useState<{
     line: number;
     pythonLine: number | null;
@@ -80,6 +81,7 @@ export function ConvertScreen() {
         eyebrow="02 / CONVERT & REVIEW"
         actions={
           <>
+            <ProjectDescription projectId={p.project.id} />
             <ReadingGuide />
             {c.results.length > 0 && (
               <Link
@@ -120,7 +122,6 @@ export function ConvertScreen() {
       />
       {p.programs.length > 0 && (
         <>
-          <ModelSelector liveUsage={c.review?.groq_usage} />
           <div className="conversion-toolbar">
             <SegmentedControl<View>
               label="Code view"
@@ -134,6 +135,10 @@ export function ConvertScreen() {
               ]}
             />
             <div className="actions">
+              <ModelSummaryButton
+                open={showModels}
+                onToggle={() => setShowModels((open) => !open)}
+              />
               <Button
                 onClick={c.reviewProject}
                 disabled={disabled || !c.results.length}
@@ -161,6 +166,7 @@ export function ConvertScreen() {
               </Button>
             </div>
           </div>
+          {showModels && <ModelSelector liveUsage={c.review?.groq_usage} />}
           {(!c.ready || !p.programs.length || !c.results.length) && (
             <p className="toolbar-hint">
               {!c.ready
@@ -193,7 +199,12 @@ export function ConvertScreen() {
                 <FileTabs
                   labels={
                     c.results.length
-                      ? c.results.map((f) => ({ name: f.source_name }))
+                      ? c.results.map((f) => ({
+                          name: f.source_name,
+                          status: f.notes.length
+                            ? `${f.notes.length}`
+                            : undefined,
+                        }))
                       : p.programs.map((f) => ({ name: f.name }))
                   }
                   selectedIndex={c.selectedIndex}
@@ -225,6 +236,7 @@ export function ConvertScreen() {
                     }
                     edited={c.selectedEdited}
                     onEditPython={c.editPython}
+                    onRevertPython={c.revertPython}
                     view={view}
                   />
                   <div className="file-review-summary">
@@ -257,7 +269,6 @@ export function ConvertScreen() {
         Supports fields, groups, OCCURS, IF / EVALUATE, PERFORM, CALL, and COPY.
         Unsupported statements stay visible as review notes.
       </p>
-      <ProjectDescription projectId={p.project.id} />
     </div>
   );
 }

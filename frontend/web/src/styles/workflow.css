@@ -14,6 +14,12 @@
   gap: 18px;
   min-width: 0;
 }
+.model-trigger svg:last-child {
+  transition: transform 150ms ease;
+}
+.model-trigger svg.rotated {
+  transform: rotate(180deg);
+}
 .model-selector {
   display: grid;
   gap: 12px;
@@ -121,12 +127,12 @@
 }
 .file-sidebar {
   position: sticky;
-  top: 104px;
+  top: var(--header-offset, 104px);
   z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: calc(100svh - 120px);
+  max-height: calc(100svh - var(--header-offset, 104px) - 16px);
   overflow: auto;
   padding: 8px;
   border: 1px solid var(--border);
@@ -146,10 +152,25 @@
   font-size: 14px;
   text-align: left;
 }
-.file-sidebar button > span {
+.file-sidebar button > .file-tab-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.file-tab-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #fff4d9;
+  color: #80530f;
+}
+[data-theme="dark"] .file-tab-meta {
+  background: #3c321f;
+  color: #f4ce7a;
 }
 .file-sidebar button[aria-pressed="true"] {
   color: #0c6975;
@@ -244,7 +265,7 @@
   }
   .file-sidebar {
     flex-direction: row;
-    top: 88px;
+    top: var(--header-offset, 116px);
     max-height: none;
     overflow-x: auto;
     overflow-y: hidden;
