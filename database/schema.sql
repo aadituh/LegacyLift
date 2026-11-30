@@ -43,6 +43,75 @@ CREATE TABLE IF NOT EXISTS converted_files (
     FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
 );
 
+-- AI review findings: one row per reviewed program in an ai_review run.
+-- matches and concerns are JSON arrays of LineFinding.
+CREATE TABLE IF NOT EXISTS file_reviews (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source_name text NOT NULL,
+    python_name text NOT NULL,
+    matches jsonb NOT NULL,
+    concerns jsonb NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
+-- Verify results: one COBOL-versus-Python comparison per main program in a verify run.
+CREATE TABLE IF NOT EXISTS equivalence_checks (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source_name text NOT NULL,
+    python_name text NOT NULL,
+    equivalent boolean NOT NULL,
+    cobol_stdout text NOT NULL,
+    python_stdout text NOT NULL,
+    error text,
+    diff text NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
+-- Analyze results: resolved COPY, CALL, and PERFORM links.
+CREATE TABLE IF NOT EXISTS dependency_links (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source text NOT NULL,
+    target text NOT NULL,
+    kind text NOT NULL,
+    line integer NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
+-- Analyze results: COPY, CALL, and PERFORM names with no matching file or paragraph.
+CREATE TABLE IF NOT EXISTS unresolved_dependencies (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source text NOT NULL,
+    name text NOT NULL,
+    kind text NOT NULL,
+    line integer NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
+-- Analyze results: each program's data items and paragraphs, as JSON arrays.
+CREATE TABLE IF NOT EXISTS program_summaries (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source_name text NOT NULL,
+    program_id text NOT NULL,
+    fields jsonb NOT NULL,
+    paragraphs jsonb NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS project_id_counter (
     singleton boolean PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     last_number integer NOT NULL

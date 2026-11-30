@@ -1,8 +1,9 @@
 """Save projects in Neon Postgres.
 
 Used when ``DATABASE_URL`` is set. The tables match ``models.py``: a project,
-its source files, and its runs (including generated Python). ``ProjectService``
-calls the same methods as ``ProjectStore``.
+its source files, its runs, and what each run produced (one table per ``Run``
+list, see ``RUN_DETAILS``). ``ProjectService`` calls the same methods as
+``ProjectStore``.
 """
 
 from collections.abc import Iterator
@@ -11,21 +12,27 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from psycopg import Connection
+from psycopg import Connection, Cursor, sql
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 from psycopg_pool import ConnectionPool
+from pydantic import BaseModel
 
 from legacylift.errors import ConflictError
 from legacylift.models import (
     ConvertedProjectFile,
+    DependencyLink,
+    EquivalenceCheck,
     FileKind,
+    FileReview,
+    ProgramSummary,
     Project,
     Run,
     RunKind,
     RunStatus,
     SourceFile,
+    UnresolvedDependency,
     User,
 )
 
@@ -75,11 +82,36 @@ def _user(row: dict[str, Any]) -> User:
     )
 
 
-def _notes(value: object) -> list[str]:
-    """Return review notes stored as a JSON array."""
-    if isinstance(value, list) and all(isinstance(item, str) for item in value):
-        return value
-    return []
+# Table, ``Run`` attribute, and model for each list a run keeps. Each table has
+# project_id, run_id, position, and one column per model field.
+RUN_DETAILS: tuple[tuple[str, str, type[BaseModel]], ...] = (
+    ("converted_files", "files", ConvertedProjectFile),
+    ("file_reviews", "reviews", FileReview),
+    ("equivalence_checks", "checks", EquivalenceCheck),
+    ("dependency_links", "dependencies", DependencyLink),
+    ("unresolved_dependencies", "unresolved", UnresolvedDependency),
+    ("program_summaries", "programs", ProgramSummary),
+)
+
+
+def detail_values(item: BaseModel) -> list[Any]:
+    """Return one detail row's column values, in model field order.
+
+    Args:
+        item: One entry of a run list, such as a ``FileReview``.
+
+    Returns:
+        The field values; lists and objects are wrapped as JSON.
+
+    Example:
+        >>> detail_values(DependencyLink(source="A.cbl", target="B.cpy", kind="copy", line=3))
+        ['A.cbl', 'B.cpy', 'copy', 3]
+    """
+    values = item.model_dump(mode="json")
+    return [
+        Json(value) if isinstance(value, list | dict) else value
+        for value in (values[name] for name in type(item).model_fields)
+    ]
 
 
 def connection_string(database_url: str) -> str:
@@ -103,7 +135,7 @@ def project_from_parts(
     project_row: dict[str, Any],
     file_rows: list[dict[str, Any]],
     run_rows: list[dict[str, Any]],
-    converted_rows: list[dict[str, Any]],
+    detail_rows: dict[str, list[dict[str, Any]]],
 ) -> Project:
     """Build a ``Project`` from the rows stored for it.
 
@@ -111,25 +143,18 @@ def project_from_parts(
         project_row: The ``projects`` row.
         file_rows: Its ``source_files`` rows, in upload order.
         run_rows: Its ``runs`` rows, oldest first.
-        converted_rows: Generated files for those runs, in file order.
+        detail_rows: Rows of each ``RUN_DETAILS`` table, by table name, in
+            position order. A missing table means no rows.
 
     Returns:
         The project those rows describe.
     """
-    files_by_run: dict[str, list[ConvertedProjectFile]] = {}
-    for row in converted_rows:
-        run_id = str(row["run_id"])
-        files_by_run.setdefault(run_id, []).append(
-            ConvertedProjectFile(
-                source_file_id=str(row["source_file_id"]),
-                source_name=str(row["source_name"]),
-                python_name=str(row["python_name"]),
-                program_name=str(row["program_name"]),
-                python=str(row["python"]),
-                notes=_notes(row["notes"]),
-                status=RunStatus(str(row["status"])),
+    details: dict[tuple[str, str], list[BaseModel]] = {}
+    for table, attribute, model in RUN_DETAILS:
+        for row in detail_rows.get(table, []):
+            details.setdefault((str(row["run_id"]), attribute), []).append(
+                model.model_validate({name: row[name] for name in model.model_fields})
             )
-        )
     owner = project_row.get("owner_id")
     return Project(
         id=str(project_row["id"]),
@@ -147,12 +172,17 @@ def project_from_parts(
             for row in file_rows
         ],
         runs=[
-            Run(
-                id=str(row["id"]),
-                kind=RunKind(str(row["kind"])),
-                status=RunStatus(str(row["status"])),
-                created_at=_datetime(row["created_at"]),
-                files=files_by_run.get(str(row["id"]), []),
+            Run.model_validate(
+                {
+                    "id": str(row["id"]),
+                    "kind": RunKind(str(row["kind"])),
+                    "status": RunStatus(str(row["status"])),
+                    "created_at": _datetime(row["created_at"]),
+                    **{
+                        attribute: details.get((str(row["id"]), attribute), [])
+                        for _, attribute, _ in RUN_DETAILS
+                    },
+                }
             )
             for row in run_rows
         ],
@@ -221,7 +251,8 @@ class NeonProjectStore:
             The project, or ``None`` if there is none with that ID.
         """
         with self._rows() as connection:
-            return self._load(connection, project_id)
+            found = self._load_projects(connection, project_id)
+        return found[0] if found else None
 
     def all(self) -> list[Project]:
         """Return every stored project, oldest first.
@@ -230,12 +261,7 @@ class NeonProjectStore:
             The projects in the order they were created.
         """
         with self._rows() as connection:
-            rows = connection.execute("SELECT id FROM projects ORDER BY created_at, id").fetchall()
-            return [
-                project
-                for row in rows
-                if (project := self._load(connection, str(row["id"]))) is not None
-            ]
+            return self._load_projects(connection, None)
 
     def add_user(self, user: User) -> None:
         """Insert an account. The email column is unique.
@@ -433,96 +459,101 @@ class NeonProjectStore:
             """
         )
 
-    def _load(self, connection: ProjectConnection, project_id: str) -> Project | None:
-        """Read one project and its files and runs."""
-        project_row = connection.execute(
-            """
-            SELECT id, name, created_at, files_added, owner_id
-            FROM projects
-            WHERE id = %s
-            """,
-            (project_id,),
-        ).fetchone()
-        if project_row is None:
-            return None
-        file_rows = connection.execute(
-            """
-            SELECT id, name, kind, content
-            FROM source_files
-            WHERE project_id = %s
-            ORDER BY position
-            """,
-            (project_id,),
-        ).fetchall()
-        run_rows = connection.execute(
-            """
-            SELECT id, kind, status, created_at
-            FROM runs
-            WHERE project_id = %s
-            ORDER BY position
-            """,
-            (project_id,),
-        ).fetchall()
-        converted_rows = connection.execute(
-            """
-            SELECT run_id, source_file_id, source_name, python_name,
-                   program_name, python, notes, status
-            FROM converted_files
-            WHERE project_id = %s
-            ORDER BY run_id, position
-            """,
-            (project_id,),
-        ).fetchall()
-        return project_from_parts(project_row, file_rows, run_rows, converted_rows)
+    def _load_projects(
+        self, connection: ProjectConnection, project_id: str | None
+    ) -> list[Project]:
+        """Read one project (or all when ``project_id`` is ``None``) in one round trip.
+
+        Every table is queried once, whatever the number of projects or runs.
+        """
+        only = sql.SQL("WHERE project_id = %s" if project_id is not None else "")
+        params = (project_id,) if project_id is not None else ()
+        with connection.pipeline():
+            projects = connection.execute(
+                sql.SQL(
+                    "SELECT id, name, created_at, files_added, owner_id FROM projects {} "
+                    "ORDER BY created_at, id"
+                ).format(sql.SQL("WHERE id = %s" if project_id is not None else "")),
+                params,
+            )
+            files = connection.execute(
+                sql.SQL(
+                    "SELECT project_id, id, name, kind, content FROM source_files {} "
+                    "ORDER BY project_id, position"
+                ).format(only),
+                params,
+            )
+            runs = connection.execute(
+                sql.SQL(
+                    "SELECT project_id, id, kind, status, created_at FROM runs {} "
+                    "ORDER BY project_id, position"
+                ).format(only),
+                params,
+            )
+            details = {
+                table: connection.execute(
+                    sql.SQL(
+                        "SELECT project_id, run_id, {} FROM {} {} "
+                        "ORDER BY project_id, run_id, position"
+                    ).format(
+                        sql.SQL(", ").join(map(sql.Identifier, model.model_fields)),
+                        sql.Identifier(table),
+                        only,
+                    ),
+                    params,
+                )
+                for table, _, model in RUN_DETAILS
+            }
+        file_rows = _by_project(files)
+        run_rows = _by_project(runs)
+        detail_rows = {table: _by_project(cursor) for table, cursor in details.items()}
+        return [
+            project_from_parts(
+                row,
+                file_rows.get(str(row["id"]), []),
+                run_rows.get(str(row["id"]), []),
+                {table: rows.get(str(row["id"]), []) for table, rows in detail_rows.items()},
+            )
+            for row in projects.fetchall()
+        ]
 
     def _replace_children(self, connection: ProjectConnection, project: Project) -> None:
-        """Replace a project's files and runs with what it holds now."""
+        """Replace a project's files and runs with what it holds now.
+
+        One batched statement per table (``executemany`` pipelines the rows).
+        Deleting the runs cascades to every ``RUN_DETAILS`` table.
+        """
         connection.execute("DELETE FROM source_files WHERE project_id = %s", (project.id,))
         connection.execute("DELETE FROM runs WHERE project_id = %s", (project.id,))
-        for position, source in enumerate(project.files):
-            connection.execute(
-                """
-                INSERT INTO source_files (project_id, id, name, kind, content, position)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (project.id, source.id, source.name, source.kind.value, source.content, position),
+        with connection.cursor() as cursor:
+            _insert(
+                cursor,
+                "source_files",
+                ("project_id", "id", "name", "kind", "content", "position"),
+                [
+                    (project.id, file.id, file.name, file.kind.value, file.content, position)
+                    for position, file in enumerate(project.files)
+                ],
             )
-        for position, run in enumerate(project.runs):
-            connection.execute(
-                """
-                INSERT INTO runs (project_id, id, kind, status, created_at, position)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    project.id,
-                    run.id,
-                    run.kind.value,
-                    run.status.value,
-                    run.created_at,
-                    position,
-                ),
+            _insert(
+                cursor,
+                "runs",
+                ("project_id", "id", "kind", "status", "created_at", "position"),
+                [
+                    (project.id, run.id, run.kind.value, run.status.value, run.created_at, position)
+                    for position, run in enumerate(project.runs)
+                ],
             )
-            for file_position, generated in enumerate(run.files):
-                connection.execute(
-                    """
-                    INSERT INTO converted_files (
-                        project_id, run_id, position, source_file_id, source_name,
-                        python_name, program_name, python, notes, status
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (
-                        project.id,
-                        run.id,
-                        file_position,
-                        generated.source_file_id,
-                        generated.source_name,
-                        generated.python_name,
-                        generated.program_name,
-                        generated.python,
-                        Json(generated.notes),
-                        generated.status.value,
-                    ),
+            for table, attribute, model in RUN_DETAILS:
+                _insert(
+                    cursor,
+                    table,
+                    ("project_id", "run_id", "position", *model.model_fields),
+                    [
+                        (project.id, run.id, position, *detail_values(item))
+                        for run in project.runs
+                        for position, item in enumerate(getattr(run, attribute))
+                    ],
                 )
 
     def _trim(self, connection: ProjectConnection) -> None:
@@ -538,3 +569,25 @@ class NeonProjectStore:
             """,
             (self.max_projects,),
         )
+
+
+def _by_project(cursor: Cursor[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Group fetched rows by their ``project_id``, keeping their order."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in cursor.fetchall():
+        grouped.setdefault(str(row["project_id"]), []).append(row)
+    return grouped
+
+
+def _insert(
+    cursor: Cursor[Any], table: str, columns: tuple[str, ...], rows: list[tuple[Any, ...]]
+) -> None:
+    """Insert ``rows`` into ``table`` with one batched ``executemany``."""
+    if not rows:
+        return
+    statement = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+        sql.Identifier(table),
+        sql.SQL(", ").join(map(sql.Identifier, columns)),
+        sql.SQL(", ").join(sql.Placeholder() * len(columns)),
+    )
+    cursor.executemany(statement, rows)

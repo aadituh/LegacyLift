@@ -12,6 +12,14 @@ Each entry describes the code at that time. The [backend README](../README.md) d
 - `POST /api/projects/demo` and **Load demo project** create `October close`, with the 10 sample bank files.
 - Converter: `DISPLAY` of a group, an OCCURS row, or a whole table becomes a review note. One table element, such as `DISPLAY X(2)`, still converts.
 - Convert: each verification card describes that program's own result. The project result stays at the top of the page.
+- AI review findings are saved in PostgreSQL (new `file_reviews` table in `database/schema.sql`), so `GET /api/projects/{id}/runs/{run_id}` returns them after a restart (issue #193).
+- Verify checks, analyze links, unresolved names, and program summaries are saved in PostgreSQL (`equivalence_checks`, `dependency_links`, `unresolved_dependencies`, `program_summaries`) (issue #194).
+- PostgreSQL store: one batched insert per table on save, and one round trip to load a project or the project list.
+- A step that saves a run re-reads the project first, so two steps on the same project keep both runs.
+- Converter: a paragraph whose statements are all review notes gets `pass`, so the Python still runs.
+- Runner: optional `RUNNER_TOKEN` (API: `LEGACYLIFT_RUNNER_TOKEN`), listens on `PORT` when `RUNNER_PORT` is unset, and accepts an empty `data_files`. For hosting the runner on Render.
+- `docker compose` uses `DATABASE_URL` from the root `.env` when it is set.
+- Backend CI starts a PostgreSQL service and sets `LEGACYLIFT_TEST_DATABASE_URL`, so `tests/test_neon_postgres.py` runs against a real database.
 
 ### Removed
 

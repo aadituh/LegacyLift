@@ -70,15 +70,22 @@ class RunnerClient:
         'http://runner:8001'
     """
 
-    def __init__(self, url: str, timeout: float = DEFAULT_RUNNER_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        url: str,
+        timeout: float = DEFAULT_RUNNER_TIMEOUT_SECONDS,
+        token: str | None = None,
+    ) -> None:
         """Create the client.
 
         Args:
             url: The runner's base URL, such as ``http://runner:8001``.
             timeout: Seconds to wait for one run, compile included.
+            token: Sent as ``Authorization: Bearer <token>`` when set (the runner's ``RUNNER_TOKEN``).
         """
         self.url = url.rstrip("/")
         self.timeout = timeout
+        self.token = token
 
     def run_cobol(
         self,
@@ -104,7 +111,8 @@ class RunnerClient:
         request = urllib.request.Request(
             self.url + path,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json"}
+            | ({"Authorization": f"Bearer {self.token}"} if self.token else {}),
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:

@@ -44,8 +44,9 @@ The latest conversion, dependency analysis, and subsequent verification/AI revie
 | `DATABASE_URL` | API only | PostgreSQL storage; unset uses JSON |
 | `LEGACYLIFT_GEMINI_API_KEY` | API only | AI review and descriptions |
 | `LEGACYLIFT_ENABLE_RUNNER` | API only | Enable isolated execution |
+| `LEGACYLIFT_RUNNER_URL`, `LEGACYLIFT_RUNNER_TOKEN` | API only | Runner address and its shared token (Render) |
 
-Docker Compose builds the Next.js standalone Node server on port 8080, API on 8000, PostgreSQL and the internal runner. Configure the authentication setting in the root `.env` before starting. The web Docker build points its proxy to `http://api:8000`.
+Docker Compose builds the Next.js standalone Node server on port 8080, API on 8000, PostgreSQL and the internal runner. When the root `.env` sets `DATABASE_URL` (such as Neon), the API uses it instead of the Compose PostgreSQL. Configure the authentication setting in the root `.env` before starting. The web Docker build points its proxy to `http://api:8000`.
 
 GitHub Pages: [`pages.yml`](../.github/workflows/pages.yml) builds the web app with `GITHUB_PAGES=true` on pushes to `main` and copies `docs/` to `/course/`. The static build has no `/api` proxy, so the browser calls `NEXT_PUBLIC_API_URL` (Actions variable; default `https://legacylift-api.onrender.com`). The Neon Auth endpoint comes from the `NEXT_PUBLIC_NEON_AUTH_URL` Actions variable, or `VITE_NEON_AUTH_URL` if that is unset. In GitHub, **Settings → Pages → Source** must be **GitHub Actions**.
 

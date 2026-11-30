@@ -39,6 +39,7 @@ class Settings(BaseSettings):
         enable_runner: Let verify run COBOL and Python in the runner container.
             Off by default, so uploaded code never runs unless this is turned on.
         runner_url: The runner container's base URL.
+        runner_token: Shared secret sent to the runner; must match its ``RUNNER_TOKEN``.
         token_secret: HMAC secret for login tokens. Never stored in the repo.
         token_ttl_seconds: How long a login token stays valid.
         require_login: When true, project routes require a login token.
@@ -66,6 +67,7 @@ class Settings(BaseSettings):
     max_request_bytes: int = 24_000_000  # 100 files x 200 KB, plus form overhead
     enable_runner: bool = False
     runner_url: str = "http://runner:8001"
+    runner_token: str | None = None
     token_secret: str | None = None
     token_ttl_seconds: int = Field(default=86_400, gt=0)
     require_login: bool = False

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from legacylift.runner.sandbox import Limits, RunnerInputError, run_cobol, run_python
-from legacylift.runner.server import make_server
+from legacylift.runner.server import listen_port, make_server
 
 DATA = Path(__file__).resolve().parents[1] / "src" / "legacylift" / "data"
 FAST = Limits(timeout_seconds=2, compile_timeout_seconds=60, max_output_bytes=1_000)
@@ -191,3 +191,52 @@ def test_server_answers_500_when_a_run_breaks(runner_url: str, monkeypatch: pyte
 
 def test_server_unknown_route_is_404(runner_url: str):
     assert post(runner_url + "/run/java", {})[0] == 404
+
+
+@pytest.fixture
+def locked_runner_url() -> Iterator[str]:
+    server = make_server("127.0.0.1", 0, limits=FAST, token="s3cret")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+def test_server_with_a_token_rejects_runs_without_it(locked_runner_url: str):
+    body = {"scripts": {"m.py": "print(2)"}, "main": "m.py"}
+    status, response = post(locked_runner_url + "/run/python", body)
+    assert (status, response) == (401, {"detail": "Missing or wrong runner token"})
+
+
+def test_server_with_a_token_runs_when_it_matches(locked_runner_url: str):
+    data = json.dumps({"scripts": {"m.py": "print(2)"}, "main": "m.py"}).encode()
+    request = urllib.request.Request(
+        locked_runner_url + "/run/python",
+        data=data,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer s3cret"},
+    )
+    with urllib.request.urlopen(request) as response:
+        assert json.load(response)["stdout"] == "2\n"
+
+
+def test_health_stays_open_when_a_token_is_set(locked_runner_url: str):
+    with urllib.request.urlopen(locked_runner_url + "/health") as response:
+        assert json.load(response) == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    ("environ", "port"),
+    [
+        ({}, 8001),
+        ({"PORT": "10000"}, 10000),
+        ({"PORT": "10000", "RUNNER_PORT": "9000"}, 9000),
+    ],
+)
+def test_listen_port_prefers_runner_port_then_render_port(environ: dict[str, str], port: int):
+    assert listen_port(environ) == port
+
+
+def test_server_accepts_empty_optional_file_maps(runner_url: str):
+    body = {"scripts": {"m.py": "print(3)"}, "main": "m.py", "data_files": {}}
+    status, response = post(runner_url + "/run/python", body)
+    assert (status, response["stdout"]) == (200, "3\n")
