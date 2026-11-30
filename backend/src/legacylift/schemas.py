@@ -24,6 +24,7 @@ from legacylift.models import (
     FileCounts,
     FileReview,
     ProgramSummary,
+    ReviewDecision,
     RunStatus,
     RunSummary,
     SourceFile,
@@ -405,6 +406,18 @@ class AIReviewResponse(BaseModel):
     provider: str = "gemini"
     routing_note: str = ""
     groq_usage: GroqUsageResponse | None = None
+
+
+class ReviewDecisionsRequest(BaseModel):
+    """Body for ``POST /api/projects/{id}/review-decisions``.
+
+    Attributes:
+        decisions: Every approve or decline to record. The service applies them
+            to a copy of the latest convert run. ``suggestion`` on each item is
+            ignored; the saved suggestion comes from the AI review.
+    """
+
+    decisions: list[ReviewDecision] = Field(default_factory=list)
 
 
 class RunsResponse(BaseModel):

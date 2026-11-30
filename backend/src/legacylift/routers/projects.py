@@ -36,6 +36,7 @@ from legacylift.schemas import (
     ProjectListResponse,
     ProjectResponse,
     ProjectSummary,
+    ReviewDecisionsRequest,
     RunsResponse,
     UploadResponse,
     VerifyResponse,
@@ -358,6 +359,38 @@ def _groq_usage(snapshot: GroqSnapshot | None) -> GroqUsageResponse | None:
     return GroqUsageResponse.model_validate(asdict(snapshot))
 
 
+@router.post("/{project_id}/review-decisions")
+def save_review_decisions(
+    project: ProjectDep,
+    service: ProjectServiceDep,
+    body: ReviewDecisionsRequest,
+) -> Run:
+    """Approve or decline AI suggestions and save the reviewed Python.
+
+    The convert run stays unchanged. Each decision names a concern by its
+    Python file and line numbers. Approve replaces those lines with the
+    suggestion from the AI review. Decline keeps the rule-based lines.
+
+    \f
+    Raises:
+        ProjectStateError: The project has not been converted or reviewed (400).
+        InvalidInputError: A decision does not match a concern, or an approval
+            has no safe suggestion or names lines outside the file (400).
+    """
+    return service.decide(project, body.decisions)
+
+
+@router.post("/{project_id}/review-decisions/restore")
+def restore_reviewed_python(project: ProjectDep, service: ProjectServiceDep) -> Run:
+    """Save the rule-based Python again, with no approve or decline choices.
+
+    \f
+    Raises:
+        ProjectStateError: The project has not been converted (400).
+    """
+    return service.restore(project)
+
+
 @router.get("/{project_id}/runs")
 def list_runs(project: ProjectDep) -> RunsResponse:
     """List the project's runs, oldest first, without generated files."""
@@ -377,7 +410,7 @@ def download_run_file(
     run_id: str,
     python_name: str,
 ) -> Response:
-    """Download one Python file saved on a convert run.
+    """Download one Python file saved on a convert or human-review run.
 
     \f
     Args:

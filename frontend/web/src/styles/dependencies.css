@@ -353,6 +353,24 @@
   background: var(--surface-2);
   border-radius: 0 6px 6px 0;
 }
+.suggestion-code {
+  margin: 8px 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font: 13px var(--font-mono);
+  background: var(--surface);
+  border-radius: 6px;
+}
+.suggestion-replaced {
+  border: 1px dashed #bdcbd7;
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 @media (max-width: 1050px) {
   .dependency-workspace {
     grid-template-columns: minmax(0, 1fr);

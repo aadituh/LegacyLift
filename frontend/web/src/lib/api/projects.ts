@@ -11,6 +11,7 @@ import type {
   DescribeResponse,
   RunsResponse,
   Run,
+  ReviewDecision,
 } from "@/types/api";
 const path = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 const post = { method: "POST" };
@@ -56,6 +57,19 @@ export const reviewProject = (id: string, selection?: ModelSelection) => {
     post,
   );
 };
+export const decideReview = (
+  id: string,
+  decisions: Pick<
+    ReviewDecision,
+    "python_name" | "python_lines" | "decision"
+  >[],
+) =>
+  request<Run>(`${path(id)}/review-decisions`, {
+    ...post,
+    body: JSON.stringify({ decisions }),
+  });
+export const restoreReview = (id: string) =>
+  request<Run>(`${path(id)}/review-decisions/restore`, post);
 export const describeProject = (id: string) =>
   request<DescribeResponse>(`${path(id)}/describe`, post);
 export const listRuns = (id: string, signal?: AbortSignal) =>

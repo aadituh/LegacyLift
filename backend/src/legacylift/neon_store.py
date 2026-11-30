@@ -28,6 +28,7 @@ from legacylift.models import (
     FileReview,
     ProgramSummary,
     Project,
+    ReviewDecision,
     Run,
     RunKind,
     RunStatus,
@@ -86,6 +87,7 @@ def _user(row: dict[str, Any]) -> User:
 # project_id, run_id, position, and one column per model field.
 RUN_DETAILS: tuple[tuple[str, str, type[BaseModel]], ...] = (
     ("converted_files", "files", ConvertedProjectFile),
+    ("review_decisions", "decisions", ReviewDecision),
     ("file_reviews", "reviews", FileReview),
     ("equivalence_checks", "checks", EquivalenceCheck),
     ("dependency_links", "dependencies", DependencyLink),

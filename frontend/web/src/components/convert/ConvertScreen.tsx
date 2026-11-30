@@ -182,9 +182,9 @@ export function ConvertScreen() {
             <div className="notice warning">
               <Info size={18} aria-hidden="true" />
               <span>
-                You have local Python edits. Verification and AI review describe
-                the saved generated draft. Download your edits before refreshing
-                or converting again.
+                You have local Python edits. Verification uses the saved Python,
+                not these unsaved edits. Download them before refreshing or
+                converting again.
               </span>
             </div>
           )}
@@ -238,8 +238,12 @@ export function ConvertScreen() {
                         : undefined
                     }
                     edited={c.selectedEdited}
+                    reviewed={c.decisions.length > 0}
                     onEditPython={c.editPython}
                     onRevertPython={c.revertPython}
+                    onRestoreDraft={
+                      c.decisions.length ? c.restoreDraft : undefined
+                    }
                     view={view}
                   />
                   <div className="file-review-summary">

@@ -252,6 +252,9 @@
   min-width: 0;
   flex: 1 1 220px;
 }
+.review-note-suggestion {
+  flex: 1 1 100%;
+}
 .review-group code {
   overflow-wrap: anywhere;
   font-size: 13px;

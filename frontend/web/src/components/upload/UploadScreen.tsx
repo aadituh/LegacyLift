@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useProject } from "@/hooks/useProject";
 import { useSavedProjects } from "@/hooks/useSavedProjects";
+import { savedPython } from "@/lib/saved-python";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -45,7 +46,9 @@ export function UploadScreen() {
     showProject(await p.create(name));
   }
   const edited = p.results.some(
-    (file) => file.python !== p.originalPython[file.python_name],
+    (file) =>
+      file.python !==
+      savedPython(p.acceptedPython, p.originalPython, file.python_name),
   );
   const allowMutation = () =>
     !edited ||

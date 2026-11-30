@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS converted_files (
     FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
 );
 
+-- Human review: one approve or decline per AI concern. The reviewed Python
+-- itself is stored in converted_files on the same human_review run.
+CREATE TABLE IF NOT EXISTS review_decisions (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    python_name text NOT NULL,
+    python_lines jsonb NOT NULL,
+    decision text NOT NULL,
+    suggestion text,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
 -- AI review findings: one row per reviewed program in an ai_review run.
 -- matches and concerns are JSON arrays of LineFinding.
 CREATE TABLE IF NOT EXISTS file_reviews (
