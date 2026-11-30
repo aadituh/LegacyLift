@@ -8,17 +8,33 @@
   background: var(--surface);
   color: var(--text);
   overscroll-behavior: contain;
+  overflow: hidden;
+}
+.reading-guide[open] {
+  display: flex;
+  flex-direction: column;
+}
+.reading-guide > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
 }
 .reading-guide::backdrop {
   background: #071827b3;
   backdrop-filter: blur(3px);
 }
 .guide-heading {
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
+}
+.reading-guide .segmented {
+  flex: 0 0 auto;
 }
 .guide-kicker {
   font-size: 13px;
@@ -36,7 +52,11 @@
   max-width: 65ch;
 }
 .guide-content {
-  margin-top: 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 20px;
+  padding-right: 4px;
 }
 .guide-steps {
   display: grid;
@@ -116,12 +136,13 @@
   margin-top: 5px;
 }
 .guide-resources {
+  flex: 0 0 auto;
   display: flex;
   gap: 20px;
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
-  margin-top: 24px;
-  padding-top: 18px;
+  margin-top: 18px;
+  padding-top: 16px;
   font-size: 13px;
   color: var(--muted);
 }

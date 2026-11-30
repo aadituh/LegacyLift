@@ -1,4 +1,5 @@
 .app-shell {
+  --header-offset: 104px;
   display: flex;
   flex-direction: column;
   min-height: 100svh;
@@ -8,6 +9,12 @@
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+.app-shell a,
+.app-shell button,
+.app-shell input,
+.app-shell select {
+  scroll-margin-top: calc(var(--header-offset, 104px) + 16px);
 }
 .app-header {
   position: sticky;
@@ -176,6 +183,9 @@ a.nav-item:hover {
   font-size: 14px;
 }
 @media (max-width: 1150px) {
+  .app-shell {
+    --header-offset: 148px;
+  }
   .app-header-inner {
     grid-template-columns: 1fr auto;
     gap: 15px;
@@ -189,6 +199,9 @@ a.nav-item:hover {
   }
 }
 @media (max-width: 767px) {
+  .app-shell {
+    --header-offset: 116px;
+  }
   .app-header-inner {
     padding: 15px 20px 0;
     gap: 13px;
@@ -204,7 +217,12 @@ a.nav-item:hover {
   .header-right {
     gap: 9px;
   }
-  .user-avatar,
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    margin-left: 0;
+  }
   .signout-label {
     display: none;
   }
