@@ -41,6 +41,12 @@ def _seed(service: ProjectService):
                     LineFinding(
                         cobol_lines=[12],
                         python_lines=[3],
+                        detail="Leave this line.",
+                        suggestion="print(skip)",
+                    ),
+                    LineFinding(
+                        cobol_lines=[13],
+                        python_lines=[1],
                         detail="No safe fix.",
                     ),
                 ],
@@ -64,6 +70,7 @@ def test_approve_replaces_one_line_and_leaves_the_convert_draft(tmp_path):
     )
     assert run.kind == RunKind.HUMAN_REVIEW
     assert run.files[0].python == "print(1)\nprint(fee)\nprint(3)\n"
+    assert "print(skip)" not in run.files[0].python
     assert run.files[0].notes == ["Line 2: kept"]
     assert run.decisions[0].suggestion == "print(fee)"
     assert run.decisions[1].decision == ReviewAction.DECLINE
@@ -81,7 +88,7 @@ def test_approve_rejects_a_concern_with_no_suggestion(tmp_path):
     service = ProjectService(ProjectStore(tmp_path, max_projects=10))
     project, _original = _seed(service)
     with pytest.raises(InvalidInputError, match="no safe replacement"):
-        service.decide(project, [_choice("hello.py", [3], ReviewAction.APPROVE)])
+        service.decide(project, [_choice("hello.py", [1], ReviewAction.APPROVE)])
 
 
 def test_approve_rejects_a_line_outside_the_file(tmp_path):
