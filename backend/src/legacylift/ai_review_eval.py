@@ -272,6 +272,8 @@ class Results(BaseModel):
         baselines: One per program.
         attempts: Every review, in the order it ran.
         sessions: UTC start time of each script run that added reviews.
+        daily_limit_hits: UTC times OpenRouter's free daily limit stopped the
+            run. Those reviews are not recorded, so a later run sends them.
     """
 
     runs: int
@@ -283,6 +285,7 @@ class Results(BaseModel):
     baselines: list[Baseline] = Field(default_factory=list)
     attempts: list[Attempt] = Field(default_factory=list)
     sessions: list[str] = Field(default_factory=list)
+    daily_limit_hits: list[str] = Field(default_factory=list)
 
 
 @dataclass
@@ -834,8 +837,8 @@ def evaluate(
 
     The order is run, then program, then target, so an early stop leaves every
     model with the same number of finished runs. Cells already in ``results``
-    are skipped. After a daily-limit 429 from OpenRouter, the remaining
-    OpenRouter cells are left for the next run of the script.
+    are skipped. A daily-limit 429 from OpenRouter is not recorded: that cell
+    and the remaining OpenRouter cells are left for the next run of the script.
 
     Args:
         subjects: Programs to review.
@@ -876,8 +879,13 @@ def evaluate(
                 ):
                     check_suggestions(attempt, subject, verifier)
                 if target.provider == "openrouter" and _daily_limit(attempt):
+                    # An account quota, not a failure of the model: leave the
+                    # cell empty so the next day's run sends this review.
                     paused.add("openrouter")
+                    results.daily_limit_hits.append(attempt.started)
+                    save(results)
                     log("OpenRouter's daily limit was reached; run the script again tomorrow.")
+                    continue
                 results.attempts.append(attempt)
                 done.add(key)
                 save(results)
@@ -886,6 +894,22 @@ def evaluate(
                     f"{attempt.outcome:<10} {attempt.seconds:6.1f}s"
                 )
     return results
+
+
+def forget_daily_limits(results: Results) -> int:
+    """Remove recorded OpenRouter daily-limit 429s so they are sent again.
+
+    Args:
+        results: Loaded results; changed in place.
+
+    Returns:
+        How many reviews were removed.
+    """
+    stopped = [a for a in results.attempts if a.provider == "openrouter" and _daily_limit(a)]
+    for attempt in stopped:
+        results.attempts.remove(attempt)
+        results.daily_limit_hits.append(attempt.started)
+    return len(stopped)
 
 
 def _daily_limit(attempt: Attempt) -> bool:
@@ -1010,6 +1034,13 @@ def render(results: Results, marks: dict[tuple[str, ...], tuple[str, str]]) -> s
     out.extend(_provider_table(results))
     out.extend(_program_table(results))
     out.extend(_error_list(results))
+    if results.daily_limit_hits:
+        out.append(
+            f"OpenRouter's free daily limit (50 requests a day) stopped the run "
+            f"{len(results.daily_limit_hits)} time(s). Those reviews are not counted above; "
+            "they were sent again on a later day."
+        )
+        out.append("")
     out.extend(_fix_section(results, marks))
     out.extend(_other_fixes(results))
     return "\n".join(out).rstrip() + "\n"
@@ -1331,6 +1362,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.report_only:
         results = Results.model_validate_json(results_path.read_text(encoding="utf-8"))
+        forget_daily_limits(results)
         write_concerns(results, concerns_path)
         write_report(results, report_path, concerns_path)
         print(f"Rewrote {report_path} and {concerns_path}.")
@@ -1350,6 +1382,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if results_path.is_file() and not args.fresh:
         results = Results.model_validate_json(results_path.read_text(encoding="utf-8"))
+        forgotten = forget_daily_limits(results)
+        if forgotten:
+            print(f"Will send again {forgotten} OpenRouter reviews stopped by the daily limit.")
         if results.runs != args.runs or results.programs != [p for _, p in programs]:
             parser.error(
                 f"{results_path} was recorded with other --runs or --programs; "

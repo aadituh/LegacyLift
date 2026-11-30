@@ -3633,10 +3633,45 @@
       "attempts": null,
       "findings": null,
       "checks": []
+    },
+    {
+      "provider": "openrouter",
+      "model": "cohere/north-mini-code-20260617:free",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:48:36+00:00",
+      "outcome": "http-404",
+      "status": 404,
+      "message": "The provider returned HTTP 404: cohere/north-mini-code-20260617:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models",
+      "seconds": 0.2,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b-20260604:free",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:48:38+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "The provider returned HTTP 429: Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_l...",
+      "seconds": 0.15,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
     }
   ],
   "sessions": [
     "2026-11-30T23:42:09+00:00",
-    "2026-11-30T23:47:28+00:00"
+    "2026-11-30T23:47:28+00:00",
+    "2026-11-30T23:48:36+00:00"
   ]
 }

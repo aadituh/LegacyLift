@@ -220,9 +220,30 @@ def test_openrouter_daily_limit_leaves_the_rest_for_tomorrow():
         results=results,
         log=lambda _: None,
     )
-    openrouter = [a for a in results.attempts if a.provider == "openrouter"]
-    assert [a.outcome for a in openrouter] == ["429"]
-    assert len(results.attempts) == 2 * 3 + 1
+    # The quota is not a model failure: nothing is recorded for OpenRouter, so
+    # the next day's run sends all of its reviews.
+    assert [a for a in results.attempts if a.provider == "openrouter"] == []
+    assert len(results.attempts) == 2 * 3
+    assert len(results.daily_limit_hits) == 1
+
+
+def test_daily_limit_429s_recorded_earlier_are_sent_again():
+    results, _ = new_results(ev.load_subjects([("bank", "FEESCHED.cbl")]), runs=1)
+    quota = ev.Attempt(
+        provider="openrouter",
+        model="m",
+        program="FEESCHED.cbl",
+        run=1,
+        started="t",
+        outcome="429",
+        message="Rate limit exceeded: free-models-per-day.",
+        seconds=0.1,
+    )
+    other = quota.model_copy(update={"message": "Rate limit exceeded.", "model": "n"})
+    results.attempts = [quota, other]
+    assert ev.forget_daily_limits(results) == 1
+    assert results.attempts == [other]
+    assert results.daily_limit_hits == ["t"]
 
 
 def test_report_counts_marks_and_keeps_them_when_rewritten(tmp_path: Path):
