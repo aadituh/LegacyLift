@@ -1,13 +1,18 @@
 """Measure rule-based converter results on LegacyLift test codebases (issue #197).
 
+Discovers COBOL programs from:
+
+* Built-in sample bank, describe-demo, and prototype trees
+* Every folder under ``backend/tests/data/eval-projects/`` (e.g. Tic Tac Toe)
+* Extra roots: ``--roots`` / ``LEGACYLIFT_EVAL_ROOTS`` (``os.pathsep``-separated)
+* Local website store JSON: ``backend/data/projects/*.json``
+* Optional live API: ``--api-url`` / ``--sync-api`` (writes into eval-projects)
+
 Run from ``backend/``::
 
-    uv run python scripts/evaluate_converter.py
     uv run python scripts/evaluate_converter.py --write docs/evaluation.md
-
-Optional CardDemo (local clone under ``tests/data/cardemo/``, not committed)::
-
-    uv run python scripts/evaluate_converter.py --cardemo --write docs/evaluation.md
+    uv run python scripts/evaluate_converter.py --sync-api https://legacylift-api.onrender.com \\
+        --write docs/evaluation.md
 """
 
 from __future__ import annotations
@@ -15,11 +20,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import json
+import os
 import re
 import shutil
 import sys
+import urllib.error
+import urllib.request
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -30,13 +39,24 @@ PROTOTYPE = BACKEND / "prototype" / "data"
 DESCRIBE = DATA / "describe-demo"
 RECORDED = BACKEND / "tests" / "data" / "recorded"
 CARDEMO = BACKEND / "tests" / "data" / "cardemo"
+EVAL_PROJECTS = BACKEND / "tests" / "data" / "eval-projects"
+LOCAL_STORE = BACKEND / "data" / "projects"
 
 from legacylift.cobol.converter import translate_program  # noqa: E402
 from legacylift.runner.sandbox import run_cobol, run_python as sandbox_run_python  # noqa: E402
 from legacylift.services.verification import compare_outputs  # noqa: E402
 
-# Subprograms that are only meaningful under a driver (no standalone verify).
-SUBPROGRAMS = frozenset({"TXNPOST.cbl", "INTCALC.cbl", "STOCKCHK.cbl"})
+PROGRAM_SUFFIXES = {".cbl", ".cob"}
+COPY_SUFFIXES = {".cpy"}
+SKIP_DIR_NAMES = {
+    "_clone",
+    "cardemo",
+    ".git",
+    "__pycache__",
+    "node_modules",
+    ".venv",
+    "venv",
+}
 
 
 def run_python(code: str) -> str:
@@ -59,7 +79,16 @@ class Row:
     lines: int
     review_notes: int
     python_runs: bool
-    verify_match: str  # yes | no | n/a (subprogram) | not run | convert error: ...
+    verify_match: str
+
+
+@dataclass
+class DiscoveredProgram:
+    codebase: str
+    name: str
+    source: str
+    copybooks: dict[str, str] = field(default_factory=dict)
+    verify_setup: dict | None = None
 
 
 def count_lines(text: str) -> int:
@@ -74,22 +103,23 @@ def load_copybooks(folder: Path) -> dict[str, str]:
     return books
 
 
-def evaluate_file(
+def has_linkage_section(source: str) -> bool:
+    return bool(re.search(r"(?im)^\s*LINKAGE\s+SECTION\s*\.", source))
+
+
+def evaluate_source(
     codebase: str,
-    path: Path,
+    program: str,
+    source: str,
     *,
     copybooks: dict[str, str] | None = None,
     verify_setup: dict | None = None,
 ) -> tuple[Row, list[str]]:
-    try:
-        source = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return Row(codebase, path.name, 0, -1, False, f"read error: {exc}"), []
     lines = count_lines(source)
     try:
         draft = translate_program(source, copybooks=copybooks)
-    except Exception as exc:  # noqa: BLE001 — evaluation row still records failure
-        return Row(codebase, path.name, lines, -1, False, f"convert error: {exc}"), []
+    except Exception as exc:  # noqa: BLE001
+        return Row(codebase, program, lines, -1, False, f"convert error: {exc}"), []
     note_count = len(draft.notes)
     py_runs = True
     try:
@@ -106,12 +136,12 @@ def evaluate_file(
             verify = "yes" if same else "no"
         else:
             verify = "not run"
-    elif path.name in SUBPROGRAMS:
+    elif has_linkage_section(source):
         verify = "n/a (subprogram)"
     else:
         verify = "not run"
 
-    return Row(codebase, path.name, lines, note_count, py_runs, verify), list(draft.notes)
+    return Row(codebase, program, lines, note_count, py_runs, verify), list(draft.notes)
 
 
 def _verify_live(
@@ -126,11 +156,8 @@ def _verify_live(
     cobol = run_cobol(cobol_programs, main=main, copybooks=copybooks, data_files=data_files)
     if not cobol.ok:
         return "no (cobol failed)"
-    py = sandbox_run_python(
-        {main.replace(".cbl", ".py"): python},
-        main=main.replace(".cbl", ".py"),
-        data_files=data_files,
-    )
+    py_name = Path(main).with_suffix(".py").name
+    py = sandbox_run_python({py_name: python}, main=py_name, data_files=data_files)
     if not py.ok:
         return "no (python failed)"
     expected = cobol_stdout if cobol_stdout is not None else cobol.stdout
@@ -203,24 +230,182 @@ def statement_buckets(notes: list[str]) -> Counter[str]:
             "SET",
             "INITIALIZE",
         }
-        if verb in known:
-            counter[verb] += 1
-        else:
-            counter["OTHER / unsupported"] += 1
+        counter[verb if verb in known else "OTHER / unsupported"] += 1
     return counter
 
 
-def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
-    rows: list[Row] = []
-    all_notes: list[str] = []
+def _folder_programs(codebase: str, folder: Path) -> list[DiscoveredProgram]:
+    if not folder.is_dir():
+        return []
+    copybooks = load_copybooks(folder)
+    # Also pick up nested copybooks one level down.
+    for sub in folder.iterdir():
+        if sub.is_dir() and sub.name not in SKIP_DIR_NAMES:
+            copybooks.update(load_copybooks(sub))
+    found: list[DiscoveredProgram] = []
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in PROGRAM_SUFFIXES:
+            continue
+        if any(part in SKIP_DIR_NAMES for part in path.parts):
+            continue
+        found.append(
+            DiscoveredProgram(
+                codebase=codebase,
+                name=path.name,
+                source=path.read_text(encoding="utf-8"),
+                copybooks=copybooks,
+            )
+        )
+    return found
+
+
+def discover_eval_project_dirs(extra_roots: list[Path]) -> list[DiscoveredProgram]:
+    """Every immediate subdirectory of eval-projects and each extra root."""
+    found: list[DiscoveredProgram] = []
+    roots = [EVAL_PROJECTS, *extra_roots]
+    for root in roots:
+        if not root.is_dir():
+            continue
+        # If the root itself holds .cbl files, treat it as one codebase.
+        direct = [p for p in root.iterdir() if p.is_file() and p.suffix.lower() in PROGRAM_SUFFIXES]
+        if direct:
+            found.extend(_folder_programs(root.name, root))
+        for child in sorted(p for p in root.iterdir() if p.is_dir() and p.name not in SKIP_DIR_NAMES):
+            label = child.name.replace("-", " ").replace("_", " ").strip()
+            label = " ".join(w.capitalize() if w.islower() else w for w in label.split())
+            found.extend(_folder_programs(label, child))
+    return found
+
+
+def discover_local_store_projects() -> list[DiscoveredProgram]:
+    """Projects saved by the website API as ``data/projects/<id>.json``."""
+    if not LOCAL_STORE.is_dir():
+        return []
+    found: list[DiscoveredProgram] = []
+    for path in sorted(LOCAL_STORE.glob("*.json")):
+        if path.name in {"users.json"}:
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        found.extend(_programs_from_project_payload(payload))
+    return found
+
+
+def _programs_from_project_payload(payload: dict) -> list[DiscoveredProgram]:
+    name = str(payload.get("name") or payload.get("id") or "Uploaded project")
+    files = payload.get("files") or []
+    copybooks: dict[str, str] = {}
+    programs: list[tuple[str, str]] = []
+    for item in files:
+        fname = str(item.get("name") or "")
+        content = str(item.get("content") or "")
+        kind = str(item.get("kind") or "")
+        suffix = Path(fname).suffix.lower()
+        if kind == "copybook" or suffix in COPY_SUFFIXES:
+            copybooks[fname] = content
+            copybooks[Path(fname).stem] = content
+        elif kind == "program" or suffix in PROGRAM_SUFFIXES:
+            programs.append((fname, content))
+    return [
+        DiscoveredProgram(codebase=f"Website: {name}", name=fname, source=content, copybooks=copybooks)
+        for fname, content in programs
+    ]
+
+
+def _api_request(url: str, token: str | None) -> dict | list:
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 — explicit CLI URL
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def sync_projects_from_api(api_url: str, token: str | None) -> list[Path]:
+    """Download API projects into ``eval-projects/<slug>/`` and return written dirs."""
+    base = api_url.rstrip("/")
+    EVAL_PROJECTS.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    try:
+        listing = _api_request(f"{base}/api/projects", token)
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        print(f"API list failed: {exc}", file=sys.stderr)
+        return written
+    projects = listing.get("projects", listing) if isinstance(listing, dict) else listing
+    if not isinstance(projects, list):
+        print("API list response had no projects array.", file=sys.stderr)
+        return written
+    for summary in projects:
+        if not isinstance(summary, dict) or "id" not in summary:
+            continue
+        project_id = summary["id"]
+        try:
+            detail = _api_request(f"{base}/api/projects/{project_id}", token)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            print(f"API project {project_id} failed: {exc}", file=sys.stderr)
+            continue
+        if not isinstance(detail, dict):
+            continue
+        slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", str(detail.get("name") or project_id)).strip("-").lower()
+        if not slug:
+            slug = str(project_id)
+        dest = EVAL_PROJECTS / slug
+        dest.mkdir(parents=True, exist_ok=True)
+        for item in detail.get("files") or []:
+            fname = str(item.get("name") or "")
+            content = str(item.get("content") or "")
+            if not fname:
+                continue
+            (dest / fname).write_text(content, encoding="utf-8", newline="\n")
+        meta = {
+            "id": detail.get("id"),
+            "name": detail.get("name"),
+            "synced_from": base,
+            "synced_at": datetime.now(UTC).isoformat(),
+        }
+        (dest / ".legacylift-project.json").write_text(
+            json.dumps(meta, indent=2) + "\n", encoding="utf-8"
+        )
+        written.append(dest)
+        print(f"Synced website project {detail.get('name')!r} -> {dest}", file=sys.stderr)
+    return written
+
+
+def discover_api_projects(api_url: str, token: str | None) -> list[DiscoveredProgram]:
+    base = api_url.rstrip("/")
+    try:
+        listing = _api_request(f"{base}/api/projects", token)
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        print(f"API list failed: {exc}", file=sys.stderr)
+        return []
+    projects = listing.get("projects", listing) if isinstance(listing, dict) else listing
+    found: list[DiscoveredProgram] = []
+    if not isinstance(projects, list):
+        return found
+    for summary in projects:
+        if not isinstance(summary, dict) or "id" not in summary:
+            continue
+        try:
+            detail = _api_request(f"{base}/api/projects/{summary['id']}", token)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            print(f"API project {summary['id']} failed: {exc}", file=sys.stderr)
+            continue
+        if isinstance(detail, dict):
+            found.extend(_programs_from_project_payload(detail))
+    return found
+
+
+def sample_bank_programs() -> list[DiscoveredProgram]:
     bank_cpy = load_copybooks(DATA)
 
     def read_bank(*names: str) -> dict[str, str]:
         return {n: (DATA / n).read_text(encoding="utf-8") for n in names}
 
     data_files = read_bank("accounts.dat", "transactions.dat")
-    bank_programs = ["BANKMAIN.cbl", "TXNPOST.cbl", "INTCALC.cbl", "MONTHEND.cbl", "FEESCHED.cbl"]
-    for name in bank_programs:
+    out: list[DiscoveredProgram] = []
+    for name in ["BANKMAIN.cbl", "TXNPOST.cbl", "INTCALC.cbl", "MONTHEND.cbl", "FEESCHED.cbl"]:
         path = DATA / name
         verify_setup = None
         if name == "FEESCHED.cbl":
@@ -247,24 +432,36 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
                 "data_files": data_files,
                 "cobol_stdout": read_fixture(RECORDED / "bank" / "sample" / "BANKMAIN.out"),
             }
-        row, notes = evaluate_file(
-            "Sample bank", path, copybooks=bank_cpy, verify_setup=verify_setup
+        out.append(
+            DiscoveredProgram(
+                codebase="Sample bank",
+                name=name,
+                source=path.read_text(encoding="utf-8"),
+                copybooks=bank_cpy,
+                verify_setup=verify_setup,
+            )
         )
-        rows.append(row)
-        all_notes.extend(notes)
+    return out
 
-    describe_cpy = load_copybooks(DESCRIBE)
-    for path in sorted(DESCRIBE.glob("*.cbl")):
-        row, notes = evaluate_file("Describe demo", path, copybooks=describe_cpy)
-        rows.append(row)
-        all_notes.extend(notes)
 
-    for path in sorted(PROTOTYPE.glob("*.cbl")):
-        row, notes = evaluate_file("Prototype (#22)", path)
-        rows.append(row)
-        all_notes.extend(notes)
+def gather_discovered(
+    *,
+    include_cardemo: bool,
+    extra_roots: list[Path],
+    api_url: str | None,
+    api_token: str | None,
+) -> list[DiscoveredProgram]:
+    found: list[DiscoveredProgram] = []
+    found.extend(sample_bank_programs())
+    found.extend(_folder_programs("Describe demo", DESCRIBE))
+    found.extend(_folder_programs("Prototype (#22)", PROTOTYPE))
+    # INTDRV and other helpers under tests/data/cobol are not product codebases;
+    # pass them via --roots if you want them in a custom run.
 
-    if include_cardemo:
+    found.extend(discover_eval_project_dirs(extra_roots))
+    found.extend(discover_local_store_projects())
+
+    if include_cardemo and CARDEMO.is_dir():
         sets = [
             (
                 "CardDemo CBTRN02C",
@@ -291,13 +488,59 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
         ]
         for label, names in sets:
             if not all((CARDEMO / n).is_file() for n in names):
-                print(f"Skipping {label}: missing files under {CARDEMO}", file=sys.stderr)
                 continue
-            cpy = {n: (CARDEMO / n).read_text(encoding="utf-8") for n in names if n.endswith(".cpy")}
-            row, notes = evaluate_file(label, CARDEMO / names[0], copybooks=cpy)
-            rows.append(row)
-            all_notes.extend(notes)
+            cpy = {
+                n: (CARDEMO / n).read_text(encoding="utf-8") for n in names if n.endswith(".cpy")
+            }
+            main = names[0]
+            found.append(
+                DiscoveredProgram(
+                    codebase=label,
+                    name=main,
+                    source=(CARDEMO / main).read_text(encoding="utf-8"),
+                    copybooks=cpy,
+                )
+            )
 
+    if api_url:
+        found.extend(discover_api_projects(api_url, api_token))
+
+    # De-dupe by (codebase, program name, source hash-ish length+first line).
+    seen: set[tuple[str, str, int, str]] = set()
+    unique: list[DiscoveredProgram] = []
+    for item in found:
+        key = (item.codebase, item.name, len(item.source), item.source[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    return unique
+
+
+def gather_rows(
+    *,
+    include_cardemo: bool,
+    extra_roots: list[Path],
+    api_url: str | None,
+    api_token: str | None,
+) -> tuple[list[Row], Counter[str]]:
+    rows: list[Row] = []
+    all_notes: list[str] = []
+    for item in gather_discovered(
+        include_cardemo=include_cardemo,
+        extra_roots=extra_roots,
+        api_url=api_url,
+        api_token=api_token,
+    ):
+        row, notes = evaluate_source(
+            item.codebase,
+            item.name,
+            item.source,
+            copybooks=item.copybooks or None,
+            verify_setup=item.verify_setup,
+        )
+        rows.append(row)
+        all_notes.extend(notes)
     return rows, statement_buckets(all_notes)
 
 
@@ -389,14 +632,14 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
         "Verify match uses live GnuCOBOL (`cobc`) on this machine."
         if cobc
         else (
-            "Convert ran on every program above. Verify match compares generated Python stdout "
-            "to **recorded** GnuCOBOL fixtures where fixtures exist "
+            "Convert ran on every discovered program. Verify match compares generated Python "
+            "stdout to **recorded** GnuCOBOL fixtures where fixtures exist "
             f"({verified} yes, {mismatched} no). "
-            "Subprograms are `n/a (subprogram)`; mains without a recorded fixture are `not run`."
+            "Subprograms (LINKAGE SECTION) are `n/a (subprogram)`; other mains without a "
+            "recorded fixture are `not run`."
         )
     )
 
-    # Percentages on the slide MUST come only from the table (same totals_line math).
     slide = f"""## Slide (one slide — copy into Demo 3 deck)
 
 Numbers below are taken only from the program table in this file.
@@ -421,6 +664,11 @@ Numbers below are taken only from the program table in this file.
             "Measured convert + verify results from the **current** rule-based converter. " +
             '"No AI" means the convert step produced **zero** review notes.',
             "",
+            "Sources: sample bank, describe-demo, prototype, `tests/data/eval-projects/` "
+            "(including Tic Tac Toe), optional `data/projects/*.json` website store, "
+            "optional `--api-url` / `--sync-api` from the live LegacyLift API, and "
+            "`LEGACYLIFT_EVAL_ROOTS` / `--roots`.",
+            "",
             totals_line,
             "",
             "## Results by codebase",
@@ -438,10 +686,12 @@ Numbers below are taken only from the program table in this file.
             "",
             verify_note,
             "",
-            "Regenerate: from `backend/`, run "
-            "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`.",
+            "Regenerate after new uploads: from `backend/`, run "
+            "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`. "
+            "To pull website projects into `tests/data/eval-projects/` first: "
+            "`--sync-api https://legacylift-api.onrender.com` (add `--api-token` when required).",
             "",
-            "Optional CardDemo: place the six-file sets under `backend/tests/data/cardemo/` " +
+            "Optional CardDemo: place the six-file sets under `backend/tests/data/cardemo/` "
             "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is gitignored.",
             "",
             slide,
@@ -486,8 +736,23 @@ def render_slide(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def _parse_roots(values: list[str] | None) -> list[Path]:
+    roots: list[Path] = []
+    env = os.environ.get("LEGACYLIFT_EVAL_ROOTS", "")
+    chunks = list(values or [])
+    if env:
+        chunks.extend(env.split(os.pathsep))
+    for chunk in chunks:
+        text = chunk.strip()
+        if not text:
+            continue
+        path = Path(text)
+        roots.append(path if path.is_absolute() else REPO / path)
+    return roots
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Evaluate converter on test codebases.")
+    parser = argparse.ArgumentParser(description="Evaluate converter on discovered COBOL projects.")
     parser.add_argument(
         "--write",
         type=Path,
@@ -497,15 +762,47 @@ def main() -> int:
         "--slide",
         type=Path,
         default=None,
-        help="Write one-slide markdown (default: docs/presentations/converter-evaluation-slide.md when --write)",
+        help="Write one-slide markdown (default with --write: docs/presentations/converter-evaluation-slide.md)",
     )
     parser.add_argument(
         "--cardemo",
         action="store_true",
         help="Also evaluate CardDemo six-file sets if present under tests/data/cardemo/",
     )
+    parser.add_argument(
+        "--roots",
+        action="append",
+        default=[],
+        help="Extra directory of COBOL projects (repeatable). Also LEGACYLIFT_EVAL_ROOTS.",
+    )
+    parser.add_argument(
+        "--api-url",
+        default=os.environ.get("LEGACYLIFT_API_URL"),
+        help="Fetch projects from a live LegacyLift API (e.g. https://legacylift-api.onrender.com)",
+    )
+    parser.add_argument(
+        "--sync-api",
+        metavar="URL",
+        help="Download API projects into tests/data/eval-projects/ then evaluate",
+    )
+    parser.add_argument(
+        "--api-token",
+        default=os.environ.get("LEGACYLIFT_API_TOKEN"),
+        help="Bearer token for API list/detail (optional for ownerless projects)",
+    )
     args = parser.parse_args()
-    rows, stmt_counts = gather_rows(include_cardemo=args.cardemo)
+
+    if args.sync_api:
+        sync_projects_from_api(args.sync_api, args.api_token)
+
+    api_url = args.api_url
+    # After sync, files live under eval-projects; still allow live fetch if --api-url set.
+    rows, stmt_counts = gather_rows(
+        include_cardemo=args.cardemo,
+        extra_roots=_parse_roots(args.roots),
+        api_url=api_url,
+        api_token=args.api_token,
+    )
     if not rows:
         print("No programs evaluated.", file=sys.stderr)
         return 1
@@ -517,9 +814,7 @@ def main() -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(md, encoding="utf-8", newline="\n")
         print(f"\nWrote {out}", file=sys.stderr)
-        slide_path = args.slide
-        if slide_path is None:
-            slide_path = Path("docs/presentations/converter-evaluation-slide.md")
+        slide_path = args.slide or Path("docs/presentations/converter-evaluation-slide.md")
         slide_out = slide_path if slide_path.is_absolute() else REPO / slide_path
         slide_out.parent.mkdir(parents=True, exist_ok=True)
         slide_out.write_text(render_slide(rows), encoding="utf-8", newline="\n")
