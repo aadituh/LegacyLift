@@ -35,7 +35,7 @@ def python_attachment(python_name: str, python: str) -> Response:
     ):
         safe_name = "converted.py"
     return Response(
-        content=python, 
+        content=python,
         media_type="text/x-python; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
