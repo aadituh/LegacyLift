@@ -189,15 +189,8 @@ export function ReviewNotes({
                                 <div className="suggestion-actions">
                                   <Button
                                     size="sm"
-                                    variant={
-                                      choice?.decision === "approve"
-                                        ? "primary"
-                                        : "secondary"
-                                    }
+                                    variant="secondary"
                                     disabled={disabled}
-                                    aria-pressed={
-                                      choice?.decision === "approve"
-                                    }
                                     onClick={() =>
                                       onDecide(
                                         pythonName,
@@ -210,15 +203,8 @@ export function ReviewNotes({
                                   </Button>
                                   <Button
                                     size="sm"
-                                    variant={
-                                      choice?.decision === "decline"
-                                        ? "primary"
-                                        : "secondary"
-                                    }
+                                    variant="secondary"
                                     disabled={disabled}
-                                    aria-pressed={
-                                      choice?.decision === "decline"
-                                    }
                                     onClick={() =>
                                       onDecide(
                                         pythonName,
@@ -229,6 +215,13 @@ export function ReviewNotes({
                                   >
                                     Decline
                                   </Button>
+                                  {choice && (
+                                    <span className="hint">
+                                      {choice.decision === "approve"
+                                        ? "In the Python"
+                                        : "Rule-based line kept"}
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </div>

@@ -111,13 +111,8 @@ export function AiReviewCard({
                               <div className="suggestion-actions">
                                 <Button
                                   size="sm"
-                                  variant={
-                                    choice?.decision === "approve"
-                                      ? "primary"
-                                      : "secondary"
-                                  }
+                                  variant="secondary"
                                   disabled={disabled || !onDecide}
-                                  aria-pressed={choice?.decision === "approve"}
                                   onClick={() =>
                                     onDecide?.(
                                       file.python_name,
@@ -130,13 +125,8 @@ export function AiReviewCard({
                                 </Button>
                                 <Button
                                   size="sm"
-                                  variant={
-                                    choice?.decision === "decline"
-                                      ? "primary"
-                                      : "secondary"
-                                  }
+                                  variant="secondary"
                                   disabled={disabled || !onDecide}
-                                  aria-pressed={choice?.decision === "decline"}
                                   onClick={() =>
                                     onDecide?.(
                                       file.python_name,
