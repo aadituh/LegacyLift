@@ -37,7 +37,20 @@ export function OpenProject({
         title={project.name}
         eyebrow="Open project"
         className="open-project-card"
-        actions={<Badge tone="info">{project.files.length} files</Badge>}
+        actions={
+          <div className="actions">
+            <Badge tone="info">{project.files.length} files</Badge>
+            {programs > 0 && (
+              <Link
+                className="button button-primary button-sm"
+                href={projectUrl("convert", project.id)}
+              >
+                Continue to Convert
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        }
       >
         <div
           className={`dropzone compact-dropzone ${dragging ? "dragging" : ""}`}
@@ -89,15 +102,6 @@ export function OpenProject({
               ? `${programs} programs ready for the next step.`
               : "Add a .cbl or .cob program to continue."}
           </p>
-          {programs > 0 && (
-            <Link
-              className="button button-primary"
-              href={projectUrl("convert", project.id)}
-            >
-              Continue to Convert
-              <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          )}
         </div>
       </Card>
       <dialog

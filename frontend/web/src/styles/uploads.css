@@ -192,9 +192,9 @@
 }
 .demo-card h2 {
   font-size: 22px;
-  line-height: 1.5;
+  line-height: 1.4;
   margin: 20px 0 13px;
-  letter-spacing: -0.6px;
+  letter-spacing: -0.02em;
 }
 .demo-card > p {
   color: #bdcddd;

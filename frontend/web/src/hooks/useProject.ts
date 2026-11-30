@@ -52,11 +52,11 @@ export function useProject(projectId?: string) {
       const version = revision.current;
       const project = await api.createProject(name.trim());
       if (revision.current !== version) return;
-      await adoptProject(project);
       setState((s) => ({
         ...s,
         status: `Project "${project.name}" created. Upload your COBOL files to continue.`,
       }));
+      await adoptProject(project);
       return project.id;
     });
   }
@@ -65,11 +65,11 @@ export function useProject(projectId?: string) {
       const version = revision.current;
       const project = await api.createDemoProject();
       if (revision.current !== version) return;
-      await adoptProject(project);
       setState((s) => ({
         ...s,
         status: `Loaded "${project.name}" with ${project.files.length} sample files. Ready to convert.`,
       }));
+      await adoptProject(project);
       return project.id;
     });
   const upload = (files: File[]) =>
