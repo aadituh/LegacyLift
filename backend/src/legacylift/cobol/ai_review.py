@@ -136,6 +136,8 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         "Use an empty list when a side has no corresponding line. "
         "detail is one sentence. "
         "For a concern, suggestion is the Python that should replace python_lines. "
+        "Match the indentation of the first replaced Python line; nested lines keep "
+        "relative indent. "
         "If you cannot propose a safe replacement, say so in detail and omit suggestion. "
         "Do not invent line numbers that are not shown.\n\n"
         f"COBOL:\n{_numbered(cobol)}\n\n"

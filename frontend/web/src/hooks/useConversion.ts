@@ -1,4 +1,5 @@
 "use client";
+import { useRef } from "react";
 import * as api from "@/lib/api/projects";
 import { downloadFile } from "@/lib/api/client";
 import { saveText } from "@/lib/download";
@@ -6,8 +7,15 @@ import { buildAuditReportCsv, calledProgramReports } from "@/lib/audit-report";
 import { useWorkspace } from "./useWorkspace";
 import { readModelSelection } from "@/lib/model-selection";
 import { writeStored } from "@/lib/storage";
+import { pythonMap, savedPython } from "@/lib/saved-python";
+import { upsertDecision } from "@/lib/review-decisions";
+import type { ReviewDecision } from "@/types/api";
 export function useConversion() {
   const { state, setState, activeId, lock, revision } = useWorkspace();
+  const decisionsRef = useRef(state.decisions);
+  const reviewRef = useRef(state.review);
+  decisionsRef.current = state.decisions;
+  reviewRef.current = state.review;
   async function execute(
     kind: string,
     work: (id: string, version: number) => Promise<void>,
@@ -46,6 +54,8 @@ export function useConversion() {
         ...s,
         results: [],
         originalPython: {},
+        acceptedPython: {},
+        decisions: [],
         runId: "",
         verification: null,
         review: null,
@@ -56,9 +66,9 @@ export function useConversion() {
       setState((s) => ({
         ...s,
         results: result.files,
-        originalPython: Object.fromEntries(
-          result.files.map((f) => [f.python_name, f.python]),
-        ),
+        originalPython: pythonMap(result.files),
+        acceptedPython: pythonMap(result.files),
+        decisions: [],
         runId: result.run_id,
         selectedIndex: 0,
         busy: "verifying",
@@ -98,6 +108,49 @@ export function useConversion() {
           status: `AI review ${review.status === "clear" ? "found no concerns" : `found ${review.files.reduce((n, f) => n + (f.concerns ?? []).length, 0)} concern(s)`}.`,
         }));
     });
+  const decideSuggestion = (
+    pythonName: string,
+    lines: number[],
+    decision: ReviewDecision["decision"],
+  ) =>
+    execute("deciding", async (id, version) => {
+      const next = upsertDecision(
+        decisionsRef.current,
+        reviewRef.current,
+        pythonName,
+        lines,
+        decision,
+      );
+      const run = await api.decideReview(id, next);
+      if (activeId.current !== id || revision.current !== version) return;
+      const files = run.files ?? [];
+      const recorded = run.decisions ?? [];
+      decisionsRef.current = recorded;
+      setState((s) => ({
+        ...s,
+        results: files,
+        acceptedPython: pythonMap(files),
+        decisions: recorded,
+        status:
+          decision === "approve"
+            ? `Approved the suggestion in ${pythonName}.`
+            : `Declined the suggestion in ${pythonName}. The rule-based lines stay.`,
+      }));
+    });
+  const restoreDraft = () =>
+    execute("restoring", async (id, version) => {
+      const run = await api.restoreReview(id);
+      if (activeId.current !== id || revision.current !== version) return;
+      const files = run.files ?? [];
+      setState((s) => ({
+        ...s,
+        results: files,
+        originalPython: pythonMap(files),
+        acceptedPython: pythonMap(files),
+        decisions: [],
+        status: "Restored the rule-based draft.",
+      }));
+    });
   const editPython = (text: string) =>
     setState((s) => ({
       ...s,
@@ -109,14 +162,18 @@ export function useConversion() {
     setState((s) => {
       const current = s.results[s.selectedIndex];
       if (!current) return s;
-      const original = s.originalPython[current.python_name];
-      if (typeof original !== "string") return s;
+      const saved = savedPython(
+        s.acceptedPython,
+        s.originalPython,
+        current.python_name,
+      );
+      if (typeof saved !== "string") return s;
       return {
         ...s,
         results: s.results.map((f, i) =>
-          i === s.selectedIndex ? { ...f, python: original } : f,
+          i === s.selectedIndex ? { ...f, python: saved } : f,
         ),
-        status: `Restored ${current.python_name} to the saved generated draft.`,
+        status: `Restored ${current.python_name} to the saved Python.`,
       };
     });
   const select = (selectedIndex: number) =>
@@ -159,18 +216,26 @@ export function useConversion() {
     convert,
     verify,
     reviewProject: review,
+    decideSuggestion,
+    restoreDraft,
     editPython,
     revertPython,
     select,
     downloadPython,
     downloadReport,
     edited: state.results.some(
-      (f) => f.python !== state.originalPython[f.python_name],
+      (f) =>
+        f.python !==
+        savedPython(state.acceptedPython, state.originalPython, f.python_name),
     ),
     selectedEdited: Boolean(
       state.results[state.selectedIndex] &&
       state.results[state.selectedIndex].python !==
-        state.originalPython[state.results[state.selectedIndex].python_name],
+        savedPython(
+          state.acceptedPython,
+          state.originalPython,
+          state.results[state.selectedIndex].python_name,
+        ),
     ),
   };
 }

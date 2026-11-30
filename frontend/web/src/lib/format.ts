@@ -7,6 +7,7 @@ export function formatRunLabel(kind: string) {
         analyze: "Analyze",
         verify: "Verify",
         ai_review: "AI review",
+        human_review: "Human review",
       } as Record<string, string>
     )[kind] ?? kind
   );

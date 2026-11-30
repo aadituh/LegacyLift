@@ -897,3 +897,225 @@ test("grouped dependency branches paginate references and explain missing items 
   ).toBeLessThanOrEqual(375);
   await accessible(page);
 });
+test("approve one suggestion, decline another, download, reload, and restore", async ({
+  page,
+}) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await signUp(page);
+  await demo(page);
+  await page
+    .getByRole("button", { name: "Convert project", exact: true })
+    .click();
+  await expect(page.getByLabel("Edit BANKMAIN.py")).toBeVisible();
+  const draft = await copyCode(page);
+  const reviewed = draft.replace(/^.*(\r?\n)?/, "print('approved-fee')\n");
+  const concerns = [
+    {
+      cobol_lines: [3],
+      python_lines: [1],
+      detail: "Add the fee.",
+      suggestion: "print('approved-fee')",
+    },
+    {
+      cobol_lines: [4],
+      python_lines: [2],
+      detail: "Leave the balance.",
+      suggestion: "print('declined-balance')",
+    },
+  ];
+  const file = (python: string) => ({
+    source_file_id: "1",
+    source_name: "BANKMAIN.cbl",
+    python_name: "BANKMAIN.py",
+    program_name: "BANKMAIN",
+    python,
+    notes: [],
+    status: "draft",
+  });
+  let savedPython = draft;
+  let savedDecisions: {
+    python_name: string;
+    python_lines: number[];
+    decision: string;
+    suggestion: string | null;
+  }[] = [];
+  await page.route("**/api/projects/*/ai-review*", async (route) =>
+    route.fulfill({
+      json: {
+        project_id: "1",
+        run_id: "80",
+        status: "concerns",
+        model: "Test review fixture",
+        provider: "gemini",
+        routing_note: "Test fixture.",
+        files: [
+          {
+            source_name: "BANKMAIN.cbl",
+            python_name: "BANKMAIN.py",
+            concerns,
+            matches: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/projects/*/review-decisions**", async (route) => {
+    const url = route.request().url();
+    if (url.includes("/restore")) {
+      savedPython = draft;
+      savedDecisions = [];
+    } else {
+      const body = route.request().postDataJSON() as {
+        decisions: { python_lines: number[]; decision: string }[];
+      };
+      savedDecisions = body.decisions.map((item) => ({
+        python_name: "BANKMAIN.py",
+        python_lines: item.python_lines,
+        decision: item.decision,
+        suggestion:
+          item.decision === "approve" ? "print('approved-fee')" : null,
+      }));
+      savedPython = body.decisions.some(
+        (item) => item.decision === "approve" && item.python_lines[0] === 1,
+      )
+        ? reviewed
+        : draft;
+    }
+    await route.fulfill({
+      json: {
+        id: "81",
+        kind: "human_review",
+        status: "draft",
+        files: [file(savedPython)],
+        decisions: savedDecisions,
+        checks: [],
+        reviews: [],
+        dependencies: [],
+        unresolved: [],
+        programs: [],
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Review with AI" }).click();
+  await expect(page.getByText("Add the fee.")).toBeVisible();
+  await expect(page.getByText("print('approved-fee')")).toBeVisible();
+  const fee = page.locator("li").filter({ hasText: "Add the fee." });
+  const balance = page.locator("li").filter({ hasText: "Leave the balance." });
+  await fee.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByText("In the Python", { exact: true })).toBeVisible();
+  await balance.getByRole("button", { name: "Decline", exact: true }).click();
+  await expect(
+    page.getByText("Rule-based line kept", { exact: true }),
+  ).toBeVisible();
+  const shown = await copyCode(page);
+  expect(shown).toContain("print('approved-fee')");
+  expect(shown).not.toContain("print('declined-balance')");
+  await page.getByRole("link", { name: "Go to Export" }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download .py BANKMAIN.py", exact: true })
+    .click();
+  const download = await downloadPromise;
+  expect(await fs.readFile((await download.path())!, "utf8")).toContain(
+    "print('approved-fee')",
+  );
+  expect(await fs.readFile((await download.path())!, "utf8")).not.toContain(
+    "print('declined-balance')",
+  );
+  const projectUrl = page.url().replace("/export", "/convert");
+  let convertRunId = "";
+  await page.route(
+    /\/api\/projects\/[^/]+\/runs(?:\/[^/]+)?$/,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const tail = url.pathname.split("/").at(-1) ?? "";
+      if (tail === "80") {
+        await route.fulfill({
+          json: {
+            id: "80",
+            kind: "ai_review",
+            status: "concerns",
+            files: [],
+            checks: [],
+            reviews: [
+              {
+                source_name: "BANKMAIN.cbl",
+                python_name: "BANKMAIN.py",
+                concerns,
+                matches: [],
+              },
+            ],
+            decisions: [],
+            dependencies: [],
+            unresolved: [],
+            programs: [],
+          },
+        });
+        return;
+      }
+      if (tail === "81") {
+        const convertUrl = url.toString().replace(/81$/, convertRunId);
+        const convert = await (await route.fetch({ url: convertUrl })).json();
+        await route.fulfill({
+          json: {
+            id: "81",
+            kind: "human_review",
+            status: "draft",
+            files: (convert.files ?? []).map(
+              (item: { python_name: string; python: string }) =>
+                item.python_name === "BANKMAIN.py"
+                  ? { ...item, python: savedPython }
+                  : item,
+            ),
+            checks: [],
+            reviews: [],
+            decisions: savedDecisions,
+            dependencies: [],
+            unresolved: [],
+            programs: [],
+          },
+        });
+        return;
+      }
+      const response = await route.fetch();
+      if (tail !== "runs") {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = await response.json();
+      const convert = [...body.runs]
+        .reverse()
+        .find((item: { kind: string }) => item.kind === "convert");
+      convertRunId = convert?.id ?? "";
+      body.runs.push(
+        {
+          id: "80",
+          kind: "ai_review",
+          status: "concerns",
+          created_at: "2026-11-30T21:00:00Z",
+        },
+        {
+          id: "81",
+          kind: "human_review",
+          status: "draft",
+          created_at: "2026-11-30T21:01:00Z",
+        },
+      );
+      await route.fulfill({ json: body });
+    },
+  );
+  await page.goto(projectUrl);
+  await page.getByRole("button", { name: "BANKMAIN.cbl", exact: true }).click();
+  await expect(page.getByText("In the Python", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Rule-based line kept", { exact: true }),
+  ).toBeVisible();
+  expect(await copyCode(page)).toContain("print('approved-fee')");
+  await page
+    .getByRole("button", { name: "Restore draft", exact: true })
+    .first()
+    .click();
+  await expect(page.getByText("In the Python", { exact: true })).toHaveCount(0);
+  expect(await copyCode(page)).not.toContain("print('approved-fee')");
+  expect(await copyCode(page)).toBe(draft);
+});

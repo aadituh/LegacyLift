@@ -22,8 +22,10 @@ export function CodePanel({
   pythonName,
   status,
   edited,
+  reviewed = false,
   onEditPython,
   onRevertPython,
+  onRestoreDraft,
   emptyCobolText = "Upload programs to a project.",
   view = "both",
   focusLine,
@@ -35,8 +37,10 @@ export function CodePanel({
   pythonName?: string;
   status?: string;
   edited?: boolean;
+  reviewed?: boolean;
   onEditPython: (text: string) => void;
   onRevertPython?: () => void;
+  onRestoreDraft?: () => void;
   emptyCobolText?: string;
   view?: "both" | "cobol" | "python";
   focusLine?: { line: number; tick: number } | null;
@@ -201,13 +205,13 @@ export function CodePanel({
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Discard local edits to ${pythonName ?? "this file"} and restore the generated draft?`,
+                              `Discard local edits to ${pythonName ?? "this file"} and restore the saved Python?`,
                             )
                           )
                             onRevertPython();
                         }}
                         aria-label="Revert Python edits"
-                        title="Restore saved generated draft"
+                        title="Restore the saved Python"
                       >
                         <RotateCcw size={15} aria-hidden="true" />
                         Revert
@@ -217,6 +221,24 @@ export function CodePanel({
                 ) : status ? (
                   <Badge>{status}</Badge>
                 ) : null}
+                {onRestoreDraft && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Restore the rule-based draft? Approved suggestions will be removed from the Python.",
+                        )
+                      )
+                        onRestoreDraft();
+                    }}
+                    aria-label="Restore the rule-based draft"
+                  >
+                    <RotateCcw size={15} aria-hidden="true" />
+                    Restore draft
+                  </Button>
+                )}
                 {python !== undefined && (
                   <>
                     <Button
@@ -271,7 +293,9 @@ export function CodePanel({
               <span>
                 {edited
                   ? "Local edits · download to keep changes"
-                  : "Edit directly · verification describes the saved draft"}
+                  : reviewed
+                    ? "Reviewed Python · Restore draft returns the rule-based conversion"
+                    : "Edit directly · verification describes the saved draft"}
               </span>
               <span>Python 3</span>
             </footer>
