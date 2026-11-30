@@ -5,7 +5,7 @@ import type { LineFinding, ReviewDecision, SourceFile } from "@/types/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TextPreview } from "@/components/ui/TextPreview";
-import { groupReviewNotes, suggestionForNote } from "@/lib/review-notes";
+import { groupReviewNotes, mapSuggestionsToNotes } from "@/lib/review-notes";
 import { sameLines } from "@/lib/saved-python";
 import {
   buildSourceLocations,
@@ -46,6 +46,27 @@ export function ReviewNotes({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const dialog = useRef<HTMLDialogElement>(null);
   const groups = useMemo(() => groupReviewNotes(notes), [notes]);
+  const notePlaces = useMemo(
+    () =>
+      groups.flatMap((group) =>
+        group.notes.map((note) => {
+          const location = locate(note.text);
+          return {
+            line: note.line,
+            statement: note.text.replace(/^Line\s+\d+\s*:\s*/i, ""),
+            sourceLine:
+              location && location.file.id === source?.id
+                ? location.line
+                : null,
+          };
+        }),
+      ),
+    [groups, locate, source?.id],
+  );
+  const suggestions = useMemo(
+    () => mapSuggestionsToNotes(notePlaces, python, findings),
+    [notePlaces, python, findings],
+  );
   const allOpen =
     groups.length > 0 && groups.every((group) => openGroups[group.title]);
   return (
@@ -85,17 +106,13 @@ export function ReviewNotes({
               expanded copybooks; source links take you to the original file.
             </p>
             <div className="review-groups">
-              {groups.map((group) => {
-                const suggested = group.notes.some((note) => {
-                  const location = locate(note.text);
-                  return suggestionForNote(note.line, python, findings, {
-                    statement: note.text.replace(/^Line\s+\d+\s*:\s*/i, ""),
-                    sourceLine:
-                      location && location.file.id === source?.id
-                        ? location.line
-                        : null,
-                  });
-                });
+              {groups.map((group, groupIndex) => {
+                const placeOffset = groups
+                  .slice(0, groupIndex)
+                  .reduce((n, g) => n + g.notes.length, 0);
+                const suggested = group.notes.some(
+                  (_, i) => suggestions[placeOffset + i],
+                );
                 return (
                 <details
                   key={group.title}
@@ -117,21 +134,7 @@ export function ReviewNotes({
                   <ul>
                     {group.notes.map((note, i) => {
                       const location = locate(note.text);
-                      const finding = suggestionForNote(
-                        note.line,
-                        python,
-                        findings,
-                        {
-                          statement: note.text.replace(
-                            /^Line\s+\d+\s*:\s*/i,
-                            "",
-                          ),
-                          sourceLine:
-                            location && location.file.id === source?.id
-                              ? location.line
-                              : null,
-                        },
-                      );
+                      const finding = suggestions[placeOffset + i];
                       const choice = finding
                         ? decisions.find(
                             (item) =>
