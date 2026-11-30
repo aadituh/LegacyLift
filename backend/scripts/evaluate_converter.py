@@ -369,7 +369,7 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
             "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`.",
             "",
             "Optional CardDemo rows: add the six-file sets under `backend/tests/data/cardemo/` "
-            "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is not committed.",
+            + "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is not committed.",
             "",
             slide,
         ]
