@@ -403,8 +403,8 @@ class OpenRouterProvider:
         excerpt = _review_facts(reasoning)
         prompt = (
             "Output only JSON "
-            '{"matches":[{"cobol_lines":[1],"python_lines":[1],"detail":"text"}],'
-            '"concerns":[]}. Integer line numbers. Analysis: '
+            '{"matches":[{"cobol_lines":[1],"python_lines":[1],"detail":"text",'
+            '"suggestion":null}],"concerns":[]}. Integer line numbers. Analysis: '
             f"{excerpt}"
         )
         http_request = urllib.request.Request(
@@ -467,8 +467,8 @@ def _chat_body(request: TranslationRequest, *, reasoning: bool = True) -> dict[s
     if request.purpose == "review":
         prompt = (
             f"{request.prompt}\n\n"
-            'Respond with JSON: {"matches":[{"cobol_lines":[],"python_lines":[],"detail":""}],'
-            '"concerns":[]}'
+            'Respond with JSON: {"matches":[{"cobol_lines":[],"python_lines":[],"detail":"",'
+            '"suggestion":null}],"concerns":[]}'
         )
         body["messages"] = [{"role": "user", "content": prompt}]
         body["response_format"] = {"type": "json_object"}

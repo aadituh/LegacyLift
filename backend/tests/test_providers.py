@@ -302,6 +302,18 @@ def test_openrouter_does_not_call_http_when_the_window_is_full():
     assert calls["n"] == 0
 
 
+def test_review_json_examples_include_an_optional_suggestion():
+    from legacylift.providers.groq import _chat_body as groq_body
+    from legacylift.providers.openrouter import _chat_body as openrouter_body
+
+    request = TranslationRequest("Compare.", "review")
+    example = '"detail":"","suggestion":null'
+    for body in (groq_body(request), openrouter_body(request)):
+        messages = body["messages"]
+        assert isinstance(messages, list)
+        assert example in messages[0]["content"]
+
+
 def test_review_facts_drop_the_planning_monologue():
     from legacylift.providers.openrouter import _review_facts
 
@@ -332,7 +344,9 @@ def test_openrouter_converts_reasoning_into_review_json():
                 ]
             }
         else:
-            assert "DISPLAY maps to print." in sent["messages"][0]["content"]
+            content = sent["messages"][0]["content"]
+            assert "DISPLAY maps to print." in content
+            assert '"suggestion":null' in content
             body = {"choices": [{"message": {"content": '{"matches":[],"concerns":[]}'}}]}
         return HttpResult(200, json.dumps(body), {})
 
