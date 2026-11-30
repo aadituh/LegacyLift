@@ -494,6 +494,2663 @@
           "error": "Python exited with code 1.\nTraceback (most recent call last):\n  File \"/tmp/legacylift-run-x24gfwds/run/BANKMAIN.py\", line 120, in <module>\n    main()\n  File \"/tmp/legacylift-run-x24gfwds/run/BANKMA..."
         }
       ]
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "BANKMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:52+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 4.86,
+      "prompt_tokens": 6272,
+      "completion_tokens": 2048,
+      "total_tokens": 8320,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              73
+            ],
+            "python_lines": [
+              36
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the same string content.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              94
+            ],
+            "python_lines": [
+              55
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the same string content.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              95
+            ],
+            "python_lines": [
+              56
+            ],
+            "detail": "The MOVE statement correctly resets the end-of-file flag to 'N'.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              113
+            ],
+            "python_lines": [
+              73
+            ],
+            "detail": "The IF condition correctly checks if the found index is zero.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              114
+            ],
+            "python_lines": [
+              74
+            ],
+            "detail": "The MOVE statement correctly sets the result to 'NA' when no account is found.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              116,
+              117,
+              118
+            ],
+            "python_lines": [
+              76
+            ],
+            "detail": "The CALL statement is correctly converted to a function call with the appropriate arguments.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              120
+            ],
+            "python_lines": [
+              77
+            ],
+            "detail": "The MOVE statement correctly transfers the account ID to the transaction line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              121
+            ],
+            "python_lines": [
+              78
+            ],
+            "detail": "The MOVE statement correctly transfers the transaction type to the transaction line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              124,
+              125,
+              126
+            ],
+            "python_lines": [
+              80,
+              81,
+              82
+            ],
+            "detail": "The EVALUATE WHEN 'OK' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              127,
+              128,
+              129
+            ],
+            "python_lines": [
+              83,
+              84,
+              85
+            ],
+            "detail": "The EVALUATE WHEN 'OD' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              130,
+              131,
+              132
+            ],
+            "python_lines": [
+              86,
+              87,
+              88
+            ],
+            "detail": "The EVALUATE WHEN 'CL' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              133,
+              134,
+              135
+            ],
+            "python_lines": [
+              89,
+              90,
+              91
+            ],
+            "detail": "The EVALUATE WHEN 'NA' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              136,
+              137,
+              138
+            ],
+            "python_lines": [
+              92,
+              93,
+              94
+            ],
+            "detail": "The EVALUATE WHEN OTHER branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              143
+            ],
+            "python_lines": [
+              98
+            ],
+            "detail": "The MOVE statement correctly initializes the found index to zero.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              144,
+              145
+            ],
+            "python_lines": [
+              99,
+              100
+            ],
+            "detail": "The PERFORM VARYING loop is correctly initialized and the condition is checked.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              146,
+              147,
+              148
+            ],
+            "python_lines": [
+              101,
+              102
+            ],
+            "detail": "The IF statement correctly compares account IDs and updates the found index.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              149
+            ],
+            "python_lines": [
+              103
+            ],
+            "detail": "The loop increment is correctly implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              152
+            ],
+            "python_lines": [
+              106
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the days variable.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              153
+            ],
+            "python_lines": [
+              107
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the heading.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              154,
+              155
+            ],
+            "python_lines": [
+              108,
+              109
+            ],
+            "detail": "The PERFORM VARYING loop is correctly initialized and the condition is checked.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              156,
+              157,
+              158
+            ],
+            "python_lines": [
+              110
+            ],
+            "detail": "The CALL statement is correctly converted to a function call with the appropriate arguments.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              159
+            ],
+            "python_lines": [
+              111
+            ],
+            "detail": "The ADD statement correctly accumulates the interest total.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              160
+            ],
+            "python_lines": [
+              112
+            ],
+            "detail": "The ADD statement correctly accumulates the balance total.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              161
+            ],
+            "python_lines": [
+              113
+            ],
+            "detail": "The MOVE statement correctly transfers the account ID to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              162
+            ],
+            "python_lines": [
+              114
+            ],
+            "detail": "The MOVE statement correctly transfers the account name to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              163
+            ],
+            "python_lines": [
+              115
+            ],
+            "detail": "The MOVE statement correctly transfers the account type to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              164
+            ],
+            "python_lines": [
+              116
+            ],
+            "detail": "The MOVE statement correctly transfers the account status to the statement line.",
+            "suggestion": null
+          }
+        ],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "BANKMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:59+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 3.7,
+      "prompt_tokens": 5559,
+      "completion_tokens": 1474,
+      "total_tokens": 7033,
+      "attempts": null,
+      "findings": {
+        "matches": [],
+        "concerns": [
+          {
+            "cobol_lines": [
+              73
+            ],
+            "python_lines": [
+              26
+            ],
+            "detail": "TL-AMOUNT field with picture Z,ZZZ,ZZ9.99 is not represented in ws_txn_line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              87,
+              88
+            ],
+            "python_lines": [
+              29,
+              30
+            ],
+            "detail": "SL-BALANCE and SL-INTEREST picture clauses are missing from ws_statement_line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              90,
+              91
+            ],
+            "python_lines": [
+              31,
+              32
+            ],
+            "detail": "WS-MONEY and WS-COUNT-OUT picture clauses are not implemented; related displays are missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              102
+            ],
+            "python_lines": [
+              43
+            ],
+            "detail": "OPEN INPUT ACCOUNT-FILE is not performed; file handling is omitted.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              104
+            ],
+            "python_lines": [
+              45
+            ],
+            "detail": "READ ACCOUNT-FILE loop body is missing actual file read logic.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              105
+            ],
+            "python_lines": [
+              46
+            ],
+            "detail": "AT END handling for ACCOUNT-FILE is not correctly implemented; loop never exits correctly.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              107
+            ],
+            "python_lines": [
+              48
+            ],
+            "detail": "NOT AT END processing for ACCOUNT-FILE does not move ACCOUNT-LINE into WS-ACCOUNT.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              109
+            ],
+            "python_lines": [
+              50
+            ],
+            "detail": "MOVE ACCOUNT-LINE TO WS-ACCOUNT is not implemented; account data never populated.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              111
+            ],
+            "python_lines": [
+              51
+            ],
+            "detail": "END-READ for ACCOUNT-FILE is missing; loop termination may be incorrect.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              113
+            ],
+            "python_lines": [
+              52
+            ],
+            "detail": "CLOSE ACCOUNT-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              118
+            ],
+            "python_lines": [
+              57
+            ],
+            "detail": "OPEN INPUT TXN-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              120
+            ],
+            "python_lines": [
+              59
+            ],
+            "detail": "READ TXN-FILE INTO WS-TRANSACTION is not implemented; transaction data never populated.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              121
+            ],
+            "python_lines": [
+              60
+            ],
+            "detail": "AT END handling for TXN-FILE is not correctly implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              123
+            ],
+            "python_lines": [
+              62
+            ],
+            "detail": "NOT AT END processing for TXN-FILE does not move data into WS-TRANSACTION.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              125
+            ],
+            "python_lines": [
+              64
+            ],
+            "detail": "END-READ for TXN-FILE is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              127
+            ],
+            "python_lines": [
+              65
+            ],
+            "detail": "CLOSE TXN-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              128
+            ],
+            "python_lines": [
+              66
+            ],
+            "detail": "MOVE WS-POSTED TO WS-COUNT-OUT is not implemented; count output variable missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              129
+            ],
+            "python_lines": [
+              67
+            ],
+            "detail": "DISPLAY of posted count is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              130
+            ],
+            "python_lines": [
+              68
+            ],
+            "detail": "MOVE WS-REJECTED TO WS-COUNT-OUT is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              131
+            ],
+            "python_lines": [
+              69
+            ],
+            "detail": "DISPLAY of rejected count is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              144
+            ],
+            "python_lines": [
+              79
+            ],
+            "detail": "MOVE TXN-AMOUNT TO TL-AMOUNT is not implemented; transaction amount not stored.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              162
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "DISPLAY WS-TXN-LINE is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              187
+            ],
+            "python_lines": [
+              117
+            ],
+            "detail": "MOVE ACCT-BALANCE to SL-BALANCE is missing; statement line balance not set.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              188
+            ],
+            "python_lines": [
+              118
+            ],
+            "detail": "MOVE WS-INTEREST to SL-INTEREST is missing; interest not set in statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              189
+            ],
+            "python_lines": [
+              119
+            ],
+            "detail": "DISPLAY WS-STATEMENT-LINE is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              191
+            ],
+            "python_lines": [
+              121
+            ],
+            "detail": "MOVE WS-TOTAL-BALANCE TO WS-MONEY is missing; total balance not formatted for display.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              192
+            ],
+            "python_lines": [
+              122
+            ],
+            "detail": "DISPLAY of total balance is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              193
+            ],
+            "python_lines": [
+              123
+            ],
+            "detail": "MOVE WS-TOTAL-INTEREST TO WS-MONEY is missing; total interest not formatted.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              194
+            ],
+            "python_lines": [
+              124
+            ],
+            "detail": "DISPLAY of total interest is missing.",
+            "suggestion": null
+          }
+        ]
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "SHOPMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:43:04+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.07,
+      "prompt_tokens": 1203,
+      "completion_tokens": 209,
+      "total_tokens": 1412,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              38
+            ],
+            "python_lines": [
+              20
+            ],
+            "detail": "Displaying the loading message is correctly translated to print.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              40
+            ],
+            "python_lines": [
+              23
+            ],
+            "detail": "Calling STOCKCHK is correctly mapped to the stub function passing the expected arguments.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              34,
+              35
+            ],
+            "python_lines": [
+              15,
+              16
+            ],
+            "detail": "The COBOL program loads inventory from a file and processes orders in a loop, but the Python version only calls empty routines without file I/O or iteration.",
+            "suggestion": "load_inventory()\n    price_orders()"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-y8gfs3bq/run/SHOPMAIN.py\", line 16\n    price_orders()\nIndentationError: unexpected indent"
+        },
+        {
+          "concern": -1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-y8gfs3bq/run/SHOPMAIN.py\", line 16\n    price_orders()\nIndentationError: unexpected indent"
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "SHOPMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:43:08+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 2.53,
+      "prompt_tokens": 1173,
+      "completion_tokens": 1169,
+      "total_tokens": 2342,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              25
+            ],
+            "python_lines": [
+              9
+            ],
+            "detail": "The COBOL variable WS-ITEM-COUNT is defined as PIC 99 with VALUE ZERO, which matches the Python initialization of ws_item_count as a cobol_number with 2 integer digits, 0 decimals, unsigned, and value 0.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              26
+            ],
+            "python_lines": [
+              10
+            ],
+            "detail": "The COBOL variable WS-ORDER-QTY is defined as PIC 999 with VALUE ZERO, which matches the Python initialization of ws_order_qty as a cobol_number with 3 integer digits, 0 decimals, unsigned, and value 0.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              27
+            ],
+            "python_lines": [
+              11
+            ],
+            "detail": "The COBOL variable WS-IN-STOCK is defined as PIC X with VALUE \"N\", which matches the Python initialization of ws_in_stock as a cobol_text with value 'N' and length 1.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              28,
+              29,
+              30
+            ],
+            "python_lines": [
+              12
+            ],
+            "detail": "The COBOL table WS-ITEM-TABLE with 5 occurrences of WS-ITEM (defined by COPY ITEMDEF) is approximated in Python by a list of 5 dictionaries, assuming ITEMDEF contains fields item_id, item_name, item_on_hand, and item_price with reasonable default values.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              34
+            ],
+            "python_lines": [
+              15
+            ],
+            "detail": "The COBOL PERFORM LOAD-INVENTORY statement is correctly translated to a call to the load_inventory function in Python.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              35
+            ],
+            "python_lines": [
+              16
+            ],
+            "detail": "The COBOL PERFORM PRICE-ORDERS statement is correctly translated to a call to the price_orders function in Python.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              36
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "The COBOL STOP RUN statement is represented by the return statement in the main_logic function, which effectively ends the program execution in this context.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              38
+            ],
+            "python_lines": [
+              20
+            ],
+            "detail": "The COBOL DISPLAY \"Loading inventory\" statement is correctly translated to a print statement in Python with the same message.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              40
+            ],
+            "python_lines": [
+              23
+            ],
+            "detail": "The COBOL CALL \"STOCKCHK\" USING WS-ITEM(1) WS-ORDER-QTY WS-IN-STOCK is translated to a call to the stockchk function with the corresponding Python variables, assuming the stub function handles the arguments correctly.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              41
+            ],
+            "python_lines": [
+              24
+            ],
+            "detail": "The COBOL DISPLAY \"In stock: \" WS-IN-STOCK statement is correctly translated to a print statement in Python with the same message and variable.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              40
+            ],
+            "python_lines": [
+              23
+            ],
+            "detail": "The COBOL CALL statement passes WS-ITEM(1) by reference, but the Python stub function stockchk returns the last argument, which may not correctly simulate the behavior of the actual STOCKCHK program that modifies WS-IN-STOCK.",
+            "suggestion": "ws_in_stock = stockchk(ws_item[0], ws_order_qty, ws_in_stock)\n        # Ensure stockchk modifies ws_in_stock in place or returns the updated value correctly"
+          },
+          {
+            "cobol_lines": [
+              12,
+              13,
+              14,
+              15
+            ],
+            "python_lines": [],
+            "detail": "The COBOL FILE-CONTROL section defines INVENTORY-FILE and ORDER-FILE, but the Python code does not include any file handling logic, which may be necessary for a complete conversion.",
+            "suggestion": null
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "SHOPMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:43:12+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 0.49,
+      "prompt_tokens": 1130,
+      "completion_tokens": 41,
+      "total_tokens": 1171,
+      "attempts": null,
+      "findings": {
+        "matches": [],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "FEESCHED.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:43:15+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.39,
+      "prompt_tokens": 1072,
+      "completion_tokens": 374,
+      "total_tokens": 1446,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              9
+            ],
+            "python_lines": [
+              5
+            ],
+            "detail": "The bank name variable is correctly initialized with text padding and length matching PIC X(15).",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "python_lines": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Numeric fields are correctly declared with runtime number wrappers reflecting their PIC clause definitions.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "Display statements are properly translated to Python print calls using runtime formatting functions.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22
+            ],
+            "python_lines": [
+              14,
+              15,
+              16
+            ],
+            "detail": "MOVE and ADD operations correctly mirror the accumulator logic for WS-TOTAL.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              23
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "Final display of total fees matches the COBOL output behavior.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18
+            ],
+            "detail": "STOP RUN is properly mapped to a return from the main function.",
+            "suggestion": null
+          }
+        ],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "FEESCHED.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:43:18+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "Groq rate limit reached.",
+      "seconds": 0.12,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "FEESCHED.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:43:20+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.48,
+      "prompt_tokens": 1050,
+      "completion_tokens": 588,
+      "total_tokens": 1638,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "python_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Initial data definitions are correctly mapped to cobol_text and cobol_number calls.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "DISPLAY statements are correctly converted to print calls using display_number for numeric fields.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              23
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "Final DISPLAY of WS‑TOTAL is correctly converted to a print with display_number.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18,
+              21,
+              22
+            ],
+            "detail": "STOP RUN is represented by returning from main and the usual __main__ guard.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22
+            ],
+            "python_lines": [
+              14,
+              15,
+              16
+            ],
+            "detail": "The MOVE and ADD statements are implemented by recreating ws_total with cobol_number each time, but they wrap already‑wrapped cobol_number objects, which may lose the original numeric value or cause type mismatches.",
+            "suggestion": "ws_total = ws_overdraft_fee\n    ws_total = cobol_number(ws_total + ws_monthly_fee, integers=4, decimals=0, signed=False)\n    ws_total = cobol_number(ws_total + ws_wire_fee, integers=4, decimals=0, signed=False)"
+          }
+        ]
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "BANKMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:43:24+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 3.27,
+      "prompt_tokens": 6587,
+      "completion_tokens": 1390,
+      "total_tokens": 7977,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              73,
+              74,
+              75,
+              76,
+              77
+            ],
+            "python_lines": [
+              36,
+              37,
+              38,
+              39,
+              40
+            ],
+            "detail": "The main program flow correctly displays the banner and calls the three primary paragraph routines in order.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118,
+              119
+            ],
+            "python_lines": [
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76
+            ],
+            "detail": "The transaction posting logic correctly searches for the account and calls the external txnpost routine if found or assigns NA.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91
+            ],
+            "python_lines": [
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52
+            ],
+            "detail": "The account file reading loop is incomplete and does not parse or populate the account table entries from the file.",
+            "suggestion": "with open('accounts.dat', 'r') as f:\n    for line in f:\n        ws_account_count = cobol_number(ws_account_count + 1, integers=2, decimals=0, signed=False)\n        idx = int(ws_account_count) - 1\n        ws_account[idx]['acct_id'] = cobol_text(line[0:6], 6)\n        ws_account[idx]['acct_name'] = cobol_text(line[6:26], 20)\n        ws_account[idx]['acct_type'] = cobol_text(line[26:27], 1)\n        ws_account[idx]['acct_status'] = cobol_text(line[27:28], 1)\n        ws_account[idx]['acct_balance'] = cobol_number(line[28:38], integers=7, decimals=2, signed=True)\n        ws_account[idx]['acct_rate'] = cobol_number(line[38:43], integers=1, decimals=4, signed=False)"
+          },
+          {
+            "cobol_lines": [
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105
+            ],
+            "python_lines": [
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65
+            ],
+            "detail": "The transaction file reading loop is unprobed and does not read lines from transactions.dat or unpack them into ws_transaction.",
+            "suggestion": "with open('transactions.dat', 'r') as f:\n    for line in f:\n        ws_transaction['txn_acct_id'] = cobol_text(line[2:8], 6)\n        ws_transaction['txn_type'] = cobol_text(line[9:10], 1)\n        ws_transaction['txn_amount'] = cobol_number(line[10:18], integers=7, decimals=2, signed=False)\n        post_one_transaction()"
+          },
+          {
+            "cobol_lines": [
+              106,
+              107,
+              108,
+              109
+            ],
+            "python_lines": [
+              66,
+              67,
+              68,
+              69
+            ],
+            "detail": "Displaying posted and rejected counts using formatted output is missing.",
+            "suggestion": "print('POSTED:   ', display_number(ws_posted, integers=3, decimals=0, signed=False), sep='')\nprint('REJECTED: ', display_number(ws_rejected, integers=3, decimals=0, signed=False), sep='')"
+          },
+          {
+            "cobol_lines": [
+              140
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "Displaying the composite transaction result line is not implemented.",
+            "suggestion": "print(ws_txn_line['tl_acct_id'], ' ', ws_txn_line['tl_type'], ' ', ws_txn_line['tl_result'], sep='')"
+          },
+          {
+            "cobol_lines": [
+              167
+            ],
+            "python_lines": [
+              119
+            ],
+            "detail": "Printing the statement detail line for each account is missing.",
+            "suggestion": "print(ws_statement_line['sl_acct_id'], ' ', ws_statement_line['sl_name'], ' ', ws_statement_line['sl_type'], ' ', ws_statement_line['sl_status'], sep='')"
+          },
+          {
+            "cobol_lines": [
+              169,
+              170,
+              171,
+              172
+            ],
+            "python_lines": [
+              121,
+              122,
+              123,
+              124
+            ],
+            "detail": "Printing total balance and total interest summary lines at the end of the statement is missing.",
+            "suggestion": "print('TOTAL BALANCE:  ', display_number(ws_total_balance, integers=9, decimals=2, signed=True), sep='')\nprint('TOTAL INTEREST: ', display_number(ws_total_interest, integers=7, decimals=2, signed=True), sep='')"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 16,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 16,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 2,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 18,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 3,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 17,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 4,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 17,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 5,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 18,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 6,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 32,
+          "error": "The outputs differ."
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "BANKMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:44:11+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 4.95,
+      "prompt_tokens": 6272,
+      "completion_tokens": 2048,
+      "total_tokens": 8320,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              73
+            ],
+            "python_lines": [
+              36
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the same string content.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              94
+            ],
+            "python_lines": [
+              55
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the same string content.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              95
+            ],
+            "python_lines": [
+              56
+            ],
+            "detail": "The MOVE statement correctly resets the end-of-file flag to 'N'.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              113
+            ],
+            "python_lines": [
+              73
+            ],
+            "detail": "The IF condition correctly checks if the found index is zero.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              114
+            ],
+            "python_lines": [
+              74
+            ],
+            "detail": "The MOVE statement correctly sets the result to 'NA' when no account is found.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              116,
+              117,
+              118
+            ],
+            "python_lines": [
+              76
+            ],
+            "detail": "The CALL statement is correctly converted to a function call with the appropriate arguments.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              120
+            ],
+            "python_lines": [
+              77
+            ],
+            "detail": "The MOVE statement correctly transfers the account ID to the transaction line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              121
+            ],
+            "python_lines": [
+              78
+            ],
+            "detail": "The MOVE statement correctly transfers the transaction type to the transaction line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              124,
+              125,
+              126
+            ],
+            "python_lines": [
+              80,
+              81,
+              82
+            ],
+            "detail": "The EVALUATE WHEN 'OK' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              127,
+              128,
+              129
+            ],
+            "python_lines": [
+              83,
+              84,
+              85
+            ],
+            "detail": "The EVALUATE WHEN 'OD' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              130,
+              131,
+              132
+            ],
+            "python_lines": [
+              86,
+              87,
+              88
+            ],
+            "detail": "The EVALUATE WHEN 'CL' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              133,
+              134,
+              135
+            ],
+            "python_lines": [
+              89,
+              90,
+              91
+            ],
+            "detail": "The EVALUATE WHEN 'NA' branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              136,
+              137,
+              138
+            ],
+            "python_lines": [
+              92,
+              93,
+              94
+            ],
+            "detail": "The EVALUATE WHEN OTHER branch is correctly implemented with the result and counter update.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              143
+            ],
+            "python_lines": [
+              98
+            ],
+            "detail": "The MOVE statement correctly initializes the found index to zero.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              144,
+              145
+            ],
+            "python_lines": [
+              99,
+              100
+            ],
+            "detail": "The PERFORM VARYING loop is correctly initialized and the condition is checked.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              146,
+              147,
+              148
+            ],
+            "python_lines": [
+              101,
+              102
+            ],
+            "detail": "The IF statement correctly compares account IDs and updates the found index.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              149
+            ],
+            "python_lines": [
+              103
+            ],
+            "detail": "The loop increment is correctly implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              152
+            ],
+            "python_lines": [
+              106
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the days variable.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              153
+            ],
+            "python_lines": [
+              107
+            ],
+            "detail": "The DISPLAY statement is correctly converted to a print call with the heading.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              154,
+              155
+            ],
+            "python_lines": [
+              108,
+              109
+            ],
+            "detail": "The PERFORM VARYING loop is correctly initialized and the condition is checked.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              156,
+              157,
+              158
+            ],
+            "python_lines": [
+              110
+            ],
+            "detail": "The CALL statement is correctly converted to a function call with the appropriate arguments.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              159
+            ],
+            "python_lines": [
+              111
+            ],
+            "detail": "The ADD statement correctly accumulates the interest total.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              160
+            ],
+            "python_lines": [
+              112
+            ],
+            "detail": "The ADD statement correctly accumulates the balance total.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              161
+            ],
+            "python_lines": [
+              113
+            ],
+            "detail": "The MOVE statement correctly transfers the account ID to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              162
+            ],
+            "python_lines": [
+              114
+            ],
+            "detail": "The MOVE statement correctly transfers the account name to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              163
+            ],
+            "python_lines": [
+              115
+            ],
+            "detail": "The MOVE statement correctly transfers the account type to the statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              164
+            ],
+            "python_lines": [
+              116
+            ],
+            "detail": "The MOVE statement correctly transfers the account status to the statement line.",
+            "suggestion": null
+          }
+        ],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "BANKMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:44:18+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 3.76,
+      "prompt_tokens": 5559,
+      "completion_tokens": 1474,
+      "total_tokens": 7033,
+      "attempts": null,
+      "findings": {
+        "matches": [],
+        "concerns": [
+          {
+            "cobol_lines": [
+              73
+            ],
+            "python_lines": [
+              26
+            ],
+            "detail": "TL-AMOUNT field with picture Z,ZZZ,ZZ9.99 is not represented in ws_txn_line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              87,
+              88
+            ],
+            "python_lines": [
+              29,
+              30
+            ],
+            "detail": "SL-BALANCE and SL-INTEREST picture clauses are missing from ws_statement_line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              90,
+              91
+            ],
+            "python_lines": [
+              31,
+              32
+            ],
+            "detail": "WS-MONEY and WS-COUNT-OUT picture clauses are not implemented; related displays are missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              102
+            ],
+            "python_lines": [
+              43
+            ],
+            "detail": "OPEN INPUT ACCOUNT-FILE is not performed; file handling is omitted.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              104
+            ],
+            "python_lines": [
+              45
+            ],
+            "detail": "READ ACCOUNT-FILE loop body is missing actual file read logic.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              105
+            ],
+            "python_lines": [
+              46
+            ],
+            "detail": "AT END handling for ACCOUNT-FILE is not correctly implemented; loop never exits correctly.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              107
+            ],
+            "python_lines": [
+              48
+            ],
+            "detail": "NOT AT END processing for ACCOUNT-FILE does not move ACCOUNT-LINE into WS-ACCOUNT.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              109
+            ],
+            "python_lines": [
+              50
+            ],
+            "detail": "MOVE ACCOUNT-LINE TO WS-ACCOUNT is not implemented; account data never populated.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              111
+            ],
+            "python_lines": [
+              51
+            ],
+            "detail": "END-READ for ACCOUNT-FILE is missing; loop termination may be incorrect.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              113
+            ],
+            "python_lines": [
+              52
+            ],
+            "detail": "CLOSE ACCOUNT-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              118
+            ],
+            "python_lines": [
+              57
+            ],
+            "detail": "OPEN INPUT TXN-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              120
+            ],
+            "python_lines": [
+              59
+            ],
+            "detail": "READ TXN-FILE INTO WS-TRANSACTION is not implemented; transaction data never populated.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              121
+            ],
+            "python_lines": [
+              60
+            ],
+            "detail": "AT END handling for TXN-FILE is not correctly implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              123
+            ],
+            "python_lines": [
+              62
+            ],
+            "detail": "NOT AT END processing for TXN-FILE does not move data into WS-TRANSACTION.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              125
+            ],
+            "python_lines": [
+              64
+            ],
+            "detail": "END-READ for TXN-FILE is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              127
+            ],
+            "python_lines": [
+              65
+            ],
+            "detail": "CLOSE TXN-FILE is not performed.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              128
+            ],
+            "python_lines": [
+              66
+            ],
+            "detail": "MOVE WS-POSTED TO WS-COUNT-OUT is not implemented; count output variable missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              129
+            ],
+            "python_lines": [
+              67
+            ],
+            "detail": "DISPLAY of posted count is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              130
+            ],
+            "python_lines": [
+              68
+            ],
+            "detail": "MOVE WS-REJECTED TO WS-COUNT-OUT is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              131
+            ],
+            "python_lines": [
+              69
+            ],
+            "detail": "DISPLAY of rejected count is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              144
+            ],
+            "python_lines": [
+              79
+            ],
+            "detail": "MOVE TXN-AMOUNT TO TL-AMOUNT is not implemented; transaction amount not stored.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              162
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "DISPLAY WS-TXN-LINE is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              187
+            ],
+            "python_lines": [
+              117
+            ],
+            "detail": "MOVE ACCT-BALANCE to SL-BALANCE is missing; statement line balance not set.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              188
+            ],
+            "python_lines": [
+              118
+            ],
+            "detail": "MOVE WS-INTEREST to SL-INTEREST is missing; interest not set in statement line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              189
+            ],
+            "python_lines": [
+              119
+            ],
+            "detail": "DISPLAY WS-STATEMENT-LINE is not implemented.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              191
+            ],
+            "python_lines": [
+              121
+            ],
+            "detail": "MOVE WS-TOTAL-BALANCE TO WS-MONEY is missing; total balance not formatted for display.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              192
+            ],
+            "python_lines": [
+              122
+            ],
+            "detail": "DISPLAY of total balance is missing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              193
+            ],
+            "python_lines": [
+              123
+            ],
+            "detail": "MOVE WS-TOTAL-INTEREST TO WS-MONEY is missing; total interest not formatted.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              194
+            ],
+            "python_lines": [
+              124
+            ],
+            "detail": "DISPLAY of total interest is missing.",
+            "suggestion": null
+          }
+        ]
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "SHOPMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:44:23+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.49,
+      "prompt_tokens": 1203,
+      "completion_tokens": 404,
+      "total_tokens": 1607,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              38
+            ],
+            "python_lines": [
+              20
+            ],
+            "detail": "Both programs display the loading inventory message.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              41
+            ],
+            "python_lines": [
+              24
+            ],
+            "detail": "Both programs display the in stock status message.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              37,
+              38
+            ],
+            "python_lines": [
+              18,
+              19,
+              20
+            ],
+            "detail": "The COBOL program has a LOAD-INVENTORY paragraph that only displays a message, whereas the design comments indicate loading inventory.dat into a table.",
+            "suggestion": "def load_inventory():\n    nonlocal ws_item_count, ws_order_qty, ws_in_stock, ws_item\n    print('Loading inventory', sep='')"
+          },
+          {
+            "cobol_lines": [
+              39,
+              40,
+              41
+            ],
+            "python_lines": [
+              21,
+              22,
+              23,
+              24
+            ],
+            "detail": "The PRICE-ORDERS paragraph in COBOL should read orders.dat and process them, but the Python draft only calls STOCKCHK once for the first item.",
+            "suggestion": "def price_orders():\n    nonlocal ws_item_count, ws_order_qty, ws_in_stock, ws_item\n    ws_in_stock = stockchk(ws_item[0], ws_order_qty, ws_in_stock)\n    print('In stock: ', ws_in_stock, sep='')"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 2,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "SHOPMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:44:27+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 2.35,
+      "prompt_tokens": 1173,
+      "completion_tokens": 1049,
+      "total_tokens": 2222,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              25
+            ],
+            "python_lines": [
+              9
+            ],
+            "detail": "The COBOL variable WS-ITEM-COUNT is defined as PIC 99 with VALUE ZERO, which matches the Python initialization of ws_item_count as a cobol_number with 2 integer digits, 0 decimals, unsigned, and value 0.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              26
+            ],
+            "python_lines": [
+              10
+            ],
+            "detail": "The COBOL variable WS-ORDER-QTY is defined as PIC 999 with VALUE ZERO, which matches the Python initialization of ws_order_qty as a cobol_number with 3 integer digits, 0 decimals, unsigned, and value 0.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              27
+            ],
+            "python_lines": [
+              11
+            ],
+            "detail": "The COBOL variable WS-IN-STOCK is defined as PIC X with VALUE \"N\", which matches the Python initialization of ws_in_stock as a cobol_text with value 'N' and length 1.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              28,
+              29,
+              30
+            ],
+            "python_lines": [
+              12
+            ],
+            "detail": "The COBOL table WS-ITEM-TABLE with 5 occurrences of WS-ITEM (defined by COPY ITEMDEF) is represented in Python as a list of 5 dictionaries, assuming ITEMDEF contains fields item_id, item_name, item_on_hand, and item_price with the specified types.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              34
+            ],
+            "python_lines": [
+              15
+            ],
+            "detail": "The COBOL PERFORM LOAD-INVENTORY statement is correctly translated to a call to the load_inventory function in Python.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              35
+            ],
+            "python_lines": [
+              16
+            ],
+            "detail": "The COBOL PERFORM PRICE-ORDERS statement is correctly translated to a call to the price_orders function in Python.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              36
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "The COBOL STOP RUN statement is represented by the return statement in the main_logic function, which effectively ends the program execution in this context.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              38
+            ],
+            "python_lines": [
+              20
+            ],
+            "detail": "The COBOL DISPLAY \"Loading inventory\" statement is correctly translated to a print statement in Python with the same message.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              40
+            ],
+            "python_lines": [
+              23
+            ],
+            "detail": "The COBOL CALL \"STOCKCHK\" USING WS-ITEM(1) WS-ORDER-QTY WS-IN-STOCK is translated to a call to the stockchk function with the corresponding Python variables, assuming the stub function handles the arguments correctly.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              41
+            ],
+            "python_lines": [
+              24
+            ],
+            "detail": "The COBOL DISPLAY \"In stock: \" WS-IN-STOCK statement is correctly translated to a print statement in Python with the same message and variable.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              40
+            ],
+            "python_lines": [
+              23
+            ],
+            "detail": "The COBOL CALL statement passes WS-ITEM(1) by reference, but the Python stub function stockchk returns the last argument, which may not correctly simulate the behavior of the actual STOCKCHK program that modifies WS-IN-STOCK.",
+            "suggestion": "ws_in_stock = stockchk(ws_item[0], ws_order_qty, ws_in_stock)"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "SHOPMAIN.cbl",
+      "run": 2,
+      "started": "2026-11-30T23:44:31+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 0.35,
+      "prompt_tokens": 1130,
+      "completion_tokens": 41,
+      "total_tokens": 1171,
+      "attempts": null,
+      "findings": {
+        "matches": [],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "FEESCHED.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:44:34+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.4,
+      "prompt_tokens": 1072,
+      "completion_tokens": 363,
+      "total_tokens": 1435,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              9
+            ],
+            "python_lines": [
+              5
+            ],
+            "detail": "The bank name string variable is correctly initialized with PIC X(15).",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "python_lines": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Numeric fields are correctly mapped to cobol_number with appropriate sizing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "DISPLAY statements are correctly translated using print with display_number and empty separator.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22
+            ],
+            "python_lines": [
+              14,
+              15,
+              16
+            ],
+            "detail": "MOVE and ADD operations update ws_total correctly respecting numeric definitions.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              23
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "Final display of total fees matches COBOL DISPLAY behavior.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18
+            ],
+            "detail": "STOP RUN is correctly translated to return.",
+            "suggestion": null
+          }
+        ],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "FEESCHED.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:44:37+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "Groq rate limit reached.",
+      "seconds": 1.26,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "FEESCHED.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:44:40+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.46,
+      "prompt_tokens": 1050,
+      "completion_tokens": 588,
+      "total_tokens": 1638,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "python_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Initial data definitions are correctly mapped to cobol_text and cobol_number calls.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "DISPLAY statements are correctly converted to print calls using display_number for numeric fields.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              23
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "Final DISPLAY of WS‑TOTAL is correctly converted to a print with display_number.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18,
+              21,
+              22
+            ],
+            "detail": "STOP RUN is represented by returning from main and the usual __main__ guard.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22
+            ],
+            "python_lines": [
+              14,
+              15,
+              16
+            ],
+            "detail": "The MOVE and ADD statements are implemented by recreating ws_total with cobol_number each time, but they wrap already‑wrapped cobol_number objects, which may lose the original numeric value or cause type mismatches.",
+            "suggestion": "ws_total = ws_overdraft_fee\n    ws_total = cobol_number(ws_total + ws_monthly_fee, integers=4, decimals=0, signed=False)\n    ws_total = cobol_number(ws_total + ws_wire_fee, integers=4, decimals=0, signed=False)"
+          }
+        ]
+      },
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "BANKMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:44:44+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 2.49,
+      "prompt_tokens": 6587,
+      "completion_tokens": 947,
+      "total_tokens": 7534,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              72,
+              73,
+              74,
+              75,
+              76,
+              77
+            ],
+            "python_lines": [
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              125
+            ],
+            "detail": "Main logic sequence and display of program banner are successfully preserved.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149
+            ],
+            "python_lines": [
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103
+            ],
+            "detail": "Account lookup loop logic correctly maps to Python iteration over the account list.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              113,
+              114,
+              115,
+              116,
+              117,
+              118,
+              119
+            ],
+            "python_lines": [
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76
+            ],
+            "detail": "Transaction posting decision logic correctly checks found accounts and calls the external stub.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91
+            ],
+            "python_lines": [
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52
+            ],
+            "detail": "File opening, reading lines, and parsing into structured table entries for accounts are unimplemented TODOs.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105
+            ],
+            "python_lines": [
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65
+            ],
+            "detail": "Transaction file reading and looping are unimplemented TODOs.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              106,
+              107,
+              108,
+              109
+            ],
+            "python_lines": [
+              66,
+              67,
+              68,
+              69
+            ],
+            "detail": "Post and reject count outputs are unimplemented TODOs.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              120,
+              121,
+              122
+            ],
+            "python_lines": [
+              77,
+              78,
+              79
+            ],
+            "detail": "Amount field move and formatting is missing a TODO implementation.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              140
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "Displaying the transaction line is an unimplemented TODO.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              165,
+              166,
+              167
+            ],
+            "python_lines": [
+              117,
+              118,
+              119
+            ],
+            "detail": "Statement line formatting and display are unimplemented TODOs.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              169,
+              170,
+              171,
+              172
+            ],
+            "python_lines": [
+              121,
+              122,
+              123,
+              124
+            ],
+            "detail": "Total money formatting and final summary displays are unimplemented TODOs.",
+            "suggestion": null
+          }
+        ]
+      },
+      "checks": []
     }
   ],
   "sessions": []
