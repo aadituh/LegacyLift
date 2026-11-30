@@ -3,7 +3,12 @@ import { useRef } from "react";
 import * as api from "@/lib/api/projects";
 import { downloadFile } from "@/lib/api/client";
 import { saveText } from "@/lib/download";
-import { buildAuditReportCsv, calledProgramReports } from "@/lib/audit-report";
+import {
+  buildAuditReportCsv,
+  calledProgramReports,
+  findingsFromReview,
+  ruleNotesFromDrafts,
+} from "@/lib/audit-report";
 import { useWorkspace } from "./useWorkspace";
 import { readModelSelection } from "@/lib/model-selection";
 import { writeStored } from "@/lib/storage";
@@ -206,6 +211,8 @@ export function useConversion() {
             state.verification,
             state.analysis?.dependencies,
           ),
+          ruleNotesFromDrafts(state.results),
+          findingsFromReview(state.review, state.decisions),
         ),
         "audit-report.csv",
         "text/csv;charset=utf-8",

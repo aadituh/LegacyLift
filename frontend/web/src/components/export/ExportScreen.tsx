@@ -15,6 +15,7 @@ import { ProgressStatus } from "@/components/layout/ProgressStatus";
 import { RunHistory } from "./RunHistory";
 import { DownloadList } from "./DownloadList";
 import { ExportPreview } from "./ExportPreview";
+import { ruleNotesFromDrafts } from "@/lib/audit-report";
 import { ReadingGuide } from "@/components/guide/ReadingGuide";
 export function ExportScreen() {
   const projectId = useSearchParams().get("project") ?? "";
@@ -84,6 +85,9 @@ export function ExportScreen() {
             )}
             verification={c.verification}
             analysis={c.analysis}
+            notes={ruleNotesFromDrafts(c.results)}
+            review={c.review}
+            decisions={c.decisions}
           />
         )}
       </div>

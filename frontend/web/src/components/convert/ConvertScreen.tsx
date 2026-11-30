@@ -26,6 +26,7 @@ import { CodePanel } from "./CodePanel";
 import { ConversionProgress } from "./ConversionProgress";
 import { ModelSelector, ModelSummaryButton } from "./ModelSelector";
 import { AuditReport } from "./AuditReport";
+import { findingsFromReview, ruleNotesFromDrafts } from "@/lib/audit-report";
 import { formatRunStatus } from "@/lib/format";
 import { pythonTodoLine } from "@/lib/review-notes";
 import { ReadingGuide } from "@/components/guide/ReadingGuide";
@@ -192,6 +193,8 @@ export function ConvertScreen() {
               verification={c.verification}
               isVerifying={c.busy === "verifying"}
               dependencies={c.analysis?.dependencies ?? []}
+              notes={ruleNotesFromDrafts(c.results)}
+              findings={findingsFromReview(c.review, c.decisions)}
             />
           ) : (
             <>

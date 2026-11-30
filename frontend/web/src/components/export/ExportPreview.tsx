@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import type {
+  AIReviewResponse,
   ConvertedFile,
+  ReviewDecision,
   SourceFile,
   AnalyzeResponse,
   VerifyResponse,
@@ -10,19 +12,31 @@ import { Card } from "@/components/ui/Card";
 import { TextPreview } from "@/components/ui/TextPreview";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { AuditReport } from "@/components/convert/AuditReport";
-import { buildAuditReportCsv, calledProgramReports } from "@/lib/audit-report";
+import {
+  buildAuditReportCsv,
+  calledProgramReports,
+  findingsFromReview,
+  ruleNotesFromDrafts,
+} from "@/lib/audit-report";
 type View = "python" | "source" | "report";
 export function ExportPreview({
   file,
   source,
   verification,
   analysis,
+  notes,
+  review,
+  decisions = [],
 }: {
   file: ConvertedFile;
   source?: SourceFile;
   verification: VerifyResponse | null;
   analysis: AnalyzeResponse | null;
+  notes: ReturnType<typeof ruleNotesFromDrafts>;
+  review: AIReviewResponse | null;
+  decisions?: ReviewDecision[];
 }) {
+  const findings = findingsFromReview(review, decisions);
   const [view, setView] = useState<View>("python");
   return (
     <section id="export-preview" className="export-preview">
@@ -54,6 +68,8 @@ export function ExportPreview({
               verification={verification}
               isVerifying={false}
               dependencies={analysis?.dependencies ?? []}
+              notes={notes}
+              findings={findings}
             />
             {verification && (
               <details>
@@ -63,6 +79,8 @@ export function ExportPreview({
                   text={buildAuditReportCsv(
                     verification,
                     calledProgramReports(verification, analysis?.dependencies),
+                    notes,
+                    findings,
                   )}
                 />
               </details>
