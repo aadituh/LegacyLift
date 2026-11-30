@@ -28,7 +28,16 @@ export function ProjectReview({
       <DependencyCard
         fileName={source?.name ?? ""}
         analysis={c.analysis}
+        files={files}
         onJumpLine={onJumpLine}
+        onSelectProgram={(programName) => {
+          const index = c.results.length
+            ? c.results.findIndex((item) => item.source_name === programName)
+            : files
+                .filter((file) => file.kind === "program")
+                .findIndex((file) => file.name === programName);
+          if (index >= 0) c.select(index);
+        }}
       />
       {current && (
         <div className="review-decision-row">

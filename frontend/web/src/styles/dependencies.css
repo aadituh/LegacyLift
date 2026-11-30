@@ -18,36 +18,21 @@
   max-width: 85ch;
 }
 .project-description {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
+  position: relative;
   z-index: 30;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-}
-.project-description-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-card);
-  padding: 10px 14px;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
 }
 .project-description-panel {
-  width: min(360px, calc(100vw - 32px));
-  max-height: min(480px, calc(100svh - 120px));
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(480px, calc(100svh - 140px));
   overflow: hidden;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 12px 32px #091e3229;
   display: flex;
   flex-direction: column;
 }
@@ -85,20 +70,46 @@
 .project-review-flow .review-groups {
   grid-template-columns: minmax(0, 1fr);
 }
+.called-by-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
 .project-review-flow .dependency-legend {
-  margin: 18px 0;
+  margin: 14px 0 16px;
 }
 .project-review-flow .dependency-legend > div {
-  border: 0;
-  border-radius: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   border-left: 3px solid currentColor;
-  padding: 3px 16px;
+  padding: 10px 14px;
+  background: var(--surface-2);
 }
 .project-review-flow .dependency-legend p {
   max-width: 45ch;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.dependency-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.dependency-map {
+  --kind-copy: #70529f;
+  --kind-call: #24628e;
+  --kind-perform: #815d17;
+}
+[data-theme="dark"] .dependency-map {
+  --kind-copy: #cbb3ff;
+  --kind-call: #a5d6ff;
+  --kind-perform: #f4ce7a;
 }
 .grouped-map {
-  height: 560px;
+  height: 460px;
   background: var(--surface-2);
 }
 .grouped-map .react-flow__node-connectionGroup {
@@ -214,19 +225,31 @@
 .graph-instruction {
   color: var(--muted);
   font-size: 14px;
-  padding: 14px 0 0;
+  padding: 8px 0 0;
 }
 .connection-inspector {
-  margin-top: 14px;
+  margin-top: 0;
   border: 1px solid var(--border);
   background: var(--surface-2);
-  border-radius: 8px;
-  padding: 17px 20px;
+  border-radius: 10px;
+  padding: 18px;
+  position: sticky;
+  top: var(--header-offset, 104px);
+}
+.connection-inspector-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+}
+.connection-inspector-empty svg {
+  color: var(--accent);
 }
 .connection-inspector > div:first-child {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .connection-inspector h3 {
@@ -242,6 +265,12 @@
 .connection-inspector.has-missing {
   border-left: 3px solid var(--danger);
 }
+.inventory-accordions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
 .missing-label {
   display: inline-flex;
   align-items: center;
@@ -253,9 +282,9 @@
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  max-height: 480px;
+  max-height: 460px;
   overflow: auto;
 }
 .connection-browser button {
@@ -324,6 +353,17 @@
   background: var(--surface-2);
   border-radius: 0 6px 6px 0;
 }
+@media (max-width: 1050px) {
+  .dependency-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connection-inspector {
+    position: static;
+  }
+  .inventory-accordions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 1000px) {
   .review-decision-row {
     grid-template-columns: minmax(0, 1fr);
@@ -333,6 +373,13 @@
   }
 }
 @media (max-width: 767px) {
+  .project-description-panel {
+    position: fixed;
+    inset: auto 16px 16px;
+    width: auto;
+    max-height: 72svh;
+    z-index: 50;
+  }
   .grouped-map {
     height: 400px;
   }

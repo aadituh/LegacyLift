@@ -69,6 +69,20 @@ export function UploadScreen() {
       />
       <div className="upload-grid">
         <div className="upload-main">
+          {p.project && (
+            <OpenProject
+              key={p.project.id}
+              project={p.project}
+              disabled={disabled}
+              uploading={p.busy === "uploading"}
+              onUpload={(files) => {
+                if (allowMutation()) void p.upload(files);
+              }}
+              onRemove={(id) => {
+                if (allowMutation()) void p.removeFile(id);
+              }}
+            />
+          )}
           <Card
             title="Create a project"
             eyebrow={p.project ? undefined : "Start here"}
@@ -113,20 +127,7 @@ export function UploadScreen() {
               </p>
             )}
           </Card>
-          {p.project ? (
-            <OpenProject
-              key={p.project.id}
-              project={p.project}
-              disabled={disabled}
-              uploading={p.busy === "uploading"}
-              onUpload={(files) => {
-                if (allowMutation()) void p.upload(files);
-              }}
-              onRemove={(id) => {
-                if (allowMutation()) void p.removeFile(id);
-              }}
-            />
-          ) : (
+          {!p.project && (
             <div className="upload-placeholder">
               <span className="upload-cloud">
                 <Upload size={29} aria-hidden="true" />
@@ -143,6 +144,7 @@ export function UploadScreen() {
           )}
           <SavedProjectList
             {...saved}
+            activeProjectId={p.project?.id}
             busy={disabled}
             onOpen={saved.open}
             onRemove={saved.remove}
@@ -158,8 +160,7 @@ export function UploadScreen() {
               <span>TAKE IT FOR A SPIN</span>
             </div>
             <h2>
-              Meet your first
-              <br />
+              Meet your first <br />
               modernization project.
             </h2>
             <p>

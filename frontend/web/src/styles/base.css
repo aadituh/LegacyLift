@@ -63,7 +63,7 @@ h3 {
 }
 h1 {
   font-size: clamp(27px, 2.4vw, 36px);
-  letter-spacing: -1.3px;
+  letter-spacing: -0.03em;
   font-weight: 760;
 }
 h2 {

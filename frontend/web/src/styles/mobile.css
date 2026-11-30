@@ -96,8 +96,8 @@
     gap: 7px;
   }
   .file-list li > .badge {
-    font-size: 14px;
-    padding: 2px 5px;
+    font-size: 12px;
+    padding: 2px 6px;
   }
   .file-list .file-icon {
     width: 29px;
@@ -127,6 +127,9 @@
     padding: 14px;
     flex-wrap: wrap;
     gap: 10px;
+  }
+  .code-panel > header > .actions {
+    flex-wrap: wrap;
   }
   .code-panel header h2 {
     max-width: 190px;

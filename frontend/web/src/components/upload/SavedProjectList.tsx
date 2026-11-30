@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Spinner";
 import { formatRunStatus, formatRunTime } from "@/lib/format";
 export function SavedProjectList({
   projects,
+  activeProjectId,
   isLoading,
   error,
   busy,
@@ -17,6 +18,7 @@ export function SavedProjectList({
   onRetry,
 }: {
   projects: ProjectSummary[];
+  activeProjectId?: string;
   isLoading: boolean;
   error: string;
   busy: boolean;
@@ -65,53 +67,60 @@ export function SavedProjectList({
         </EmptyState>
       ) : (
         <ul className="project-list">
-          {projects.map((project) => (
-            <li key={project.id}>
-              <span className="project-icon">
-                <Folder size={22} aria-hidden="true" />
-              </span>
-              <div className="project-info">
-                <h3>{project.name}</h3>
-                <p>
-                  {project.program_count} programs · {project.copybook_count}{" "}
-                  copybooks · {project.data_file_count} data files
-                </p>
-                <time dateTime={project.created_at}>
-                  {formatRunTime(project.created_at)}
-                </time>
-              </div>
-              {project.last_run && (
-                <Badge tone={statusTone(project.last_run.status)}>
-                  {formatRunStatus(project.last_run.status)}
-                </Badge>
-              )}
-              <div className="actions">
-                <Button
-                  size="sm"
-                  onClick={() => onOpen(project.id)}
-                  disabled={busy}
-                >
-                  Open <ArrowUpRight size={16} aria-hidden="true" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  aria-label={`Remove project ${project.name}`}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Delete "${project.name}" and all its files and runs? This cannot be undone.`,
+          {projects.map((project) => {
+            const isActive = project.id === activeProjectId;
+            return (
+              <li
+                key={project.id}
+                className={isActive ? "active-project" : undefined}
+              >
+                <span className="project-icon">
+                  <Folder size={22} aria-hidden="true" />
+                </span>
+                <div className="project-info">
+                  <h3>{project.name}</h3>
+                  <p>
+                    {project.program_count} programs · {project.copybook_count}{" "}
+                    copybooks · {project.data_file_count} data files
+                  </p>
+                  <time dateTime={project.created_at}>
+                    {formatRunTime(project.created_at)}
+                  </time>
+                </div>
+                {isActive && <Badge tone="info">Open</Badge>}
+                {project.last_run && (
+                  <Badge tone={statusTone(project.last_run.status)}>
+                    {formatRunStatus(project.last_run.status)}
+                  </Badge>
+                )}
+                <div className="actions">
+                  <Button
+                    size="sm"
+                    onClick={() => onOpen(project.id)}
+                    disabled={busy}
+                  >
+                    Open <ArrowUpRight size={16} aria-hidden="true" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    aria-label={`Remove project ${project.name}`}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Delete "${project.name}" and all its files and runs? This cannot be undone.`,
+                        )
                       )
-                    )
-                      onRemove(project.id);
-                  }}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </Button>
-              </div>
-            </li>
-          ))}
+                        onRemove(project.id);
+                    }}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

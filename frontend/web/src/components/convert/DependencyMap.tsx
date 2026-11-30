@@ -1,13 +1,16 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ReactFlow,
+  Background,
+  BackgroundVariant,
   Controls,
   Handle,
   Position,
+  ReactFlow,
+  useReactFlow,
+  type Edge,
   type Node,
   type NodeProps,
-  type Edge,
 } from "@xyflow/react";
 import type { Connection } from "@/lib/dependencies";
 import { dependencyKinds } from "@/lib/dependencies";
@@ -16,6 +19,7 @@ type GroupData = {
   items: Connection[];
   selectedId?: string;
   onSelect: (item: Connection) => void;
+  onPageChange: () => void;
 };
 function caption(item: Connection) {
   return item.missing
@@ -57,7 +61,10 @@ function ConnectionGroup({ data }: NodeProps<Node<GroupData>>) {
             type="button"
             disabled={currentPage === 0}
             aria-label={`Previous ${data.kind.toUpperCase()} references`}
-            onClick={() => setPage((value) => value - 1)}
+            onClick={() => {
+              setPage((value) => value - 1);
+              data.onPageChange();
+            }}
           >
             Previous
           </button>
@@ -70,7 +77,10 @@ function ConnectionGroup({ data }: NodeProps<Node<GroupData>>) {
             type="button"
             disabled={currentPage === pages - 1}
             aria-label={`Next ${data.kind.toUpperCase()} references`}
-            onClick={() => setPage((value) => value + 1)}
+            onClick={() => {
+              setPage((value) => value + 1);
+              data.onPageChange();
+            }}
           >
             Next
           </button>
@@ -78,6 +88,16 @@ function ConnectionGroup({ data }: NodeProps<Node<GroupData>>) {
       )}
     </div>
   );
+}
+function MapViewportSync({ syncKey }: { syncKey: string }) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      void fitView({ padding: 0.12, maxZoom: 1, duration: 150 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fitView, syncKey]);
+  return null;
 }
 const nodeTypes = { connectionGroup: ConnectionGroup };
 export function DependencyMap({
@@ -91,6 +111,9 @@ export function DependencyMap({
   selectedId?: string;
   onSelect: (item: Connection) => void;
 }) {
+  const [pageTick, setPageTick] = useState(0);
+  const bumpPage = useCallback(() => setPageTick((tick) => tick + 1), []);
+  const selectedKind = connections.find((item) => item.id === selectedId)?.kind;
   const { nodes, edges } = useMemo(() => {
     const kinds = [...new Set(connections.map((item) => item.kind))].sort(
       (a, b) =>
@@ -120,6 +143,8 @@ export function DependencyMap({
     const edges: Edge[] = [];
     kinds.forEach((kind, index) => {
       const id = `group-${kind}`;
+      const active = selectedKind === kind;
+      const dimmed = Boolean(selectedKind && !active);
       nodes.push({
         id,
         type: "connectionGroup",
@@ -129,6 +154,7 @@ export function DependencyMap({
           items: connections.filter((item) => item.kind === kind),
           selectedId,
           onSelect,
+          onPageChange: bumpPage,
         },
         style: { width: 300 },
       });
@@ -137,19 +163,21 @@ export function DependencyMap({
         source: "source",
         target: id,
         type: "smoothstep",
+        className: `edge-${kind}${active ? " edge-active" : ""}`,
         style: {
           stroke:
             kind === "copy"
-              ? "#8b6fc5"
+              ? "var(--kind-copy)"
               : kind === "call"
-                ? "#418abe"
-                : "#b48a32",
-          strokeWidth: 2,
+                ? "var(--kind-call)"
+                : "var(--kind-perform)",
+          strokeWidth: active ? 3 : 2,
+          opacity: dimmed ? 0.35 : 1,
         },
       });
     });
     return { nodes, edges };
-  }, [fileName, connections, selectedId, onSelect]);
+  }, [fileName, connections, selectedId, selectedKind, onSelect, bumpPage]);
   return (
     <div
       className="dependency-map grouped-map"
@@ -171,6 +199,13 @@ export function DependencyMap({
         zoomOnScroll={false}
         preventScrolling={false}
       >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1}
+          color="var(--border)"
+        />
+        <MapViewportSync syncKey={`${fileName}:${nodes.length}:${pageTick}`} />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>

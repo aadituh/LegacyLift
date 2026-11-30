@@ -66,7 +66,12 @@ export function ReadingGuide() {
                 { value: "review", label: "Compare & verify" },
               ]}
             />
-            <div className="guide-content">
+            <div
+              className="guide-content"
+              tabIndex={0}
+              role="region"
+              aria-label="Reading guide details"
+            >
               {topic === "start" ? (
                 <>
                   <div className="guide-steps">

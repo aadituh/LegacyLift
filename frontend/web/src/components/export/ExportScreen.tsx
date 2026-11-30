@@ -64,9 +64,10 @@ export function ExportScreen() {
         <DownloadList
           onPreview={(index) => {
             c.select(index);
-            document
-              .getElementById("export-preview")
-              ?.scrollIntoView({ block: "start", behavior: "instant" });
+            if (window.innerWidth <= 1000)
+              document
+                .getElementById("export-preview")
+                ?.scrollIntoView({ block: "start", behavior: "instant" });
           }}
           files={c.results}
           selectedIndex={c.selectedIndex}

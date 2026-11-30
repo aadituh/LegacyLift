@@ -74,6 +74,12 @@
 .project-list > li:last-child {
   padding-bottom: 0;
 }
+.project-list > li.active-project {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 8px;
+}
 .project-icon {
   width: 45px;
   height: 47px;
@@ -168,13 +174,20 @@
   gap: 13px;
   min-width: 0;
 }
+.code-panel > header > div:first-child > div {
+  min-width: 0;
+}
+.code-panel > header > .actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
 .code-panel header h2 {
   font-family: var(--font-mono);
   font-size: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 250px;
 }
 .code-panel header .eyebrow {
   font-size: 14px;

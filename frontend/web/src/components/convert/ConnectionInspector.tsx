@@ -1,23 +1,37 @@
 "use client";
 import { m, useReducedMotion } from "motion/react";
-import { ArrowUpRight, AlertTriangle } from "lucide-react";
+import {
+  ArrowUpRight,
+  AlertTriangle,
+  Eye,
+  FileCode2,
+  MousePointerClick,
+} from "lucide-react";
 import type { Connection } from "@/lib/dependencies";
 import { dependencyKinds } from "@/lib/dependencies";
 import { Button } from "@/components/ui/Button";
 export function ConnectionInspector({
   connection,
   onJumpLine,
+  onOpenProgram,
+  onPreviewCopybook,
 }: {
   connection: Connection | null;
   onJumpLine: (line: number) => void;
+  onOpenProgram?: (programName: string) => void;
+  onPreviewCopybook?: (copybookName: string) => void;
 }) {
   const reduced = useReducedMotion();
   if (!connection)
     return (
-      <p className="graph-instruction">
-        Select a name in the map to see what the connection means and find it in
-        the source.
-      </p>
+      <div className="connection-inspector connection-inspector-empty">
+        <MousePointerClick size={20} aria-hidden="true" />
+        <h3>Connection inspector</h3>
+        <p className="graph-instruction">
+          Select a name in the map to see what the connection means and find it
+          in the source.
+        </p>
+      </div>
     );
   const definition = dependencyKinds.find(
     (item) => item.kind === connection.kind,
@@ -55,6 +69,26 @@ export function ConnectionInspector({
             <ArrowUpRight size={14} aria-hidden="true" />
           </Button>
         ))}
+        {!connection.missing && onOpenProgram && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => onOpenProgram(connection.target)}
+          >
+            <FileCode2 size={14} aria-hidden="true" />
+            Open {connection.target}
+          </Button>
+        )}
+        {!connection.missing && onPreviewCopybook && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => onPreviewCopybook(connection.target)}
+          >
+            <Eye size={14} aria-hidden="true" />
+            Preview {connection.target}
+          </Button>
+        )}
       </div>
     </m.div>
   );

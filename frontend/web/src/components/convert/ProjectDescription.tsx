@@ -70,14 +70,14 @@ export function ProjectDescription({ projectId }: { projectId: string }) {
           </div>
         </section>
       ) : (
-        <button
-          type="button"
+        <Button
+          size="sm"
           className="project-description-toggle"
           onClick={() => setOpen(true)}
         >
           <BookOpen size={16} aria-hidden="true" />
           What this project does
-        </button>
+        </Button>
       )}
     </div>
   );

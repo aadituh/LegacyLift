@@ -47,8 +47,8 @@ try {
   );
   const screens = [
     ["upload", "/upload"],
-    ["convert", `/projects/${project.id}/convert`],
-    ["export", `/projects/${project.id}/export`],
+    ["convert", `/convert?project=${project.id}`],
+    ["export", `/export?project=${project.id}`],
   ];
   const scores = {};
   await fs.mkdir("test-results/lighthouse", { recursive: true });

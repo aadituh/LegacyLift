@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   getProviderOptions,
@@ -14,6 +16,44 @@ import {
   type ModelMode,
   type ModelSelection,
 } from "@/lib/model-selection";
+
+const MODE_LABELS: Record<ModelMode, string> = {
+  auto: "Auto",
+  gemini: "Gemini",
+  groq: "Groq",
+  openrouter: "OpenRouter",
+};
+
+export function ModelSummaryButton({
+  open,
+  onToggle,
+}: {
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const selection = useSyncExternalStore(
+    subscribeModelSelection,
+    readModelSelection,
+    () => DEFAULT_SELECTION,
+  );
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="model-trigger"
+    >
+      <SlidersHorizontal size={15} aria-hidden="true" />
+      <span>AI: {MODE_LABELS[selection.mode]}</span>
+      <ChevronDown
+        size={15}
+        aria-hidden="true"
+        className={open ? "rotated" : undefined}
+      />
+    </Button>
+  );
+}
 
 export function ModelSelector({ liveUsage }: { liveUsage?: GroqUsage | null }) {
   const selection = useSyncExternalStore(

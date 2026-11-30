@@ -26,13 +26,34 @@ export function ReviewNotes({
     [source, files],
   );
   const [preview, setPreview] = useState<SourceLocation | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const dialog = useRef<HTMLDialogElement>(null);
+  const groups = useMemo(() => groupReviewNotes(notes), [notes]);
+  const allOpen =
+    groups.length > 0 && groups.every((group) => openGroups[group.title]);
   return (
     <>
       <Card
         title="Lines to review"
         actions={
-          <span className="badge badge-warning">{notes.length} flagged</span>
+          <div className="actions">
+            {groups.length > 1 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  setOpenGroups(
+                    Object.fromEntries(
+                      groups.map((group) => [group.title, !allOpen]),
+                    ),
+                  )
+                }
+              >
+                {allOpen ? "Collapse all" : "Expand all"}
+              </Button>
+            )}
+            <span className="badge badge-warning">{notes.length} flagged</span>
+          </div>
         }
       >
         {!notes.length ? (
@@ -47,8 +68,19 @@ export function ReviewNotes({
               expanded copybooks; source links take you to the original file.
             </p>
             <div className="review-groups">
-              {groupReviewNotes(notes).map((group) => (
-                <details key={group.title} className="review-group">
+              {groups.map((group) => (
+                <details
+                  key={group.title}
+                  className="review-group"
+                  open={Boolean(openGroups[group.title])}
+                  onToggle={(event) => {
+                    const isOpen = event.currentTarget.open;
+                    setOpenGroups((prev) => ({
+                      ...prev,
+                      [group.title]: isOpen,
+                    }));
+                  }}
+                >
                   <summary>
                     <AlertTriangle size={17} aria-hidden="true" /> {group.title}{" "}
                     <span className="count-pill">{group.notes.length}</span>
@@ -59,14 +91,16 @@ export function ReviewNotes({
                       const location = locate(note.text);
                       return (
                         <li key={i}>
-                          <code>
-                            {note.text.replace(/^Line\s+\d+\s*:\s*/i, "")}
-                          </code>
-                          <span className="hint">
-                            {note.line
-                              ? `Converter line ${note.line}`
-                              : "Converter diagnostic"}
-                          </span>
+                          <div className="review-note-main">
+                            <code>
+                              {note.text.replace(/^Line\s+\d+\s*:\s*/i, "")}
+                            </code>
+                            <span className="hint">
+                              {note.line
+                                ? `Converter line ${note.line}`
+                                : "Converter diagnostic"}
+                            </span>
+                          </div>
                           {location ? (
                             <Button
                               size="sm"

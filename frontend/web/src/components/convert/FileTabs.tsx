@@ -17,10 +17,15 @@ export function FileTabs({
           type="button"
           aria-pressed={selectedIndex === i}
           onClick={() => onSelect(i)}
-          title={f.name}
+          title={f.status ? `${f.name} · ${f.status}` : f.name}
         >
           <FileCode2 size={16} aria-hidden="true" />
-          <span>{f.name}</span>
+          <span className="file-tab-name">{f.name}</span>
+          {f.status && (
+            <span className="file-tab-meta" aria-hidden="true">
+              {f.status}
+            </span>
+          )}
         </button>
       ))}
     </nav>
