@@ -89,6 +89,20 @@ export function useBatchConversion() {
           i === s.batchIndex ? { ...f, python } : f,
         ),
       })),
+    revertPython: () =>
+      setState((s) => {
+        const current = s.batchResults[s.batchIndex];
+        if (!current) return s;
+        const original = s.batchOriginal[current.python_name];
+        if (typeof original !== "string") return s;
+        return {
+          ...s,
+          batchResults: s.batchResults.map((f, i) =>
+            i === s.batchIndex ? { ...f, python: original } : f,
+          ),
+          status: `Restored ${current.python_name} to the generated draft.`,
+        };
+      }),
     downloadPython: (index: number) => {
       const f = state.batchResults[index];
       if (f) saveText(f.python, f.python_name, "text/x-python;charset=utf-8");

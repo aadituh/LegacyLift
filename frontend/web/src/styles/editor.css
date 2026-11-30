@@ -184,6 +184,12 @@ html[data-theme="dark"] {
 .source-code-region {
   min-width: 0;
 }
+.code-dictionary-bar {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
 .cobol-terms {
   display: flex;
   flex-direction: column;
@@ -281,7 +287,7 @@ html[data-theme="dark"] {
 }
 @media (max-width: 767px) {
   .syntax-editor {
-    --editor-height: 390px;
+    --editor-height: 290px;
   }
   .syntax-editor .cm-editor {
     font-size: 12px;

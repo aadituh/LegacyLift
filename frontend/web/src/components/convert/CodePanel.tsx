@@ -5,6 +5,7 @@ import {
   Check,
   Code2,
   FileCode2,
+  RotateCcw,
   Search,
   Maximize2,
   Minimize2,
@@ -22,6 +23,7 @@ export function CodePanel({
   status,
   edited,
   onEditPython,
+  onRevertPython,
   emptyCobolText = "Upload programs to a project.",
   view = "both",
   focusLine,
@@ -34,6 +36,7 @@ export function CodePanel({
   status?: string;
   edited?: boolean;
   onEditPython: (text: string) => void;
+  onRevertPython?: () => void;
   emptyCobolText?: string;
   view?: "both" | "cobol" | "python";
   focusLine?: { line: number; tick: number } | null;
@@ -173,13 +176,6 @@ export function CodePanel({
               </span>
               <span>UTF-8</span>
             </footer>
-            {cobol !== undefined && (
-              <CobolTerms
-                key={sourceName}
-                source={cobol}
-                onSelect={setMarkedTerm}
-              />
-            )}
           </section>
         )}
         {view !== "cobol" && (
@@ -196,7 +192,28 @@ export function CodePanel({
               </div>
               <div className="actions">
                 {edited ? (
-                  <Badge tone="warning">Edited</Badge>
+                  <>
+                    <Badge tone="warning">Edited</Badge>
+                    {onRevertPython && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Discard local edits to ${pythonName ?? "this file"} and restore the generated draft?`,
+                            )
+                          )
+                            onRevertPython();
+                        }}
+                        aria-label="Revert Python edits"
+                        title="Restore saved generated draft"
+                      >
+                        <RotateCcw size={15} aria-hidden="true" />
+                        Revert
+                      </Button>
+                    )}
+                  </>
                 ) : status ? (
                   <Badge>{status}</Badge>
                 ) : null}
@@ -261,6 +278,15 @@ export function CodePanel({
           </section>
         )}
       </div>
+      {cobol !== undefined && view !== "python" && (
+        <div className="code-dictionary-bar">
+          <CobolTerms
+            key={sourceName}
+            source={cobol}
+            onSelect={setMarkedTerm}
+          />
+        </div>
+      )}
       {message && (
         <p className="hint editor-message" role="status">
           {message}

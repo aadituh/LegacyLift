@@ -105,6 +105,20 @@ export function useConversion() {
         i === s.selectedIndex ? { ...f, python: text } : f,
       ),
     }));
+  const revertPython = () =>
+    setState((s) => {
+      const current = s.results[s.selectedIndex];
+      if (!current) return s;
+      const original = s.originalPython[current.python_name];
+      if (typeof original !== "string") return s;
+      return {
+        ...s,
+        results: s.results.map((f, i) =>
+          i === s.selectedIndex ? { ...f, python: original } : f,
+        ),
+        status: `Restored ${current.python_name} to the saved generated draft.`,
+      };
+    });
   const select = (selectedIndex: number) =>
     setState((s) => ({ ...s, selectedIndex }));
   async function downloadPython(index: number) {
@@ -146,6 +160,7 @@ export function useConversion() {
     verify,
     reviewProject: review,
     editPython,
+    revertPython,
     select,
     downloadPython,
     downloadReport,
