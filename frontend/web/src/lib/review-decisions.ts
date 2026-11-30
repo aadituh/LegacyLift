@@ -8,7 +8,9 @@ export function concernLines(
 ) {
   const file = review?.files.find((f) => f.python_name === pythonName);
   if (!file) return lines;
-  const exact = file.concerns?.find((c) => sameLines(c.python_lines, lines));
+  const exact = file.concerns?.find((c) =>
+    sameLines(c.python_lines ?? [], lines),
+  );
   if (exact?.python_lines?.length) return exact.python_lines;
   const wanted = [...lines].sort((left, right) => left - right);
   const partial = file.concerns?.find((c) => {
@@ -28,7 +30,7 @@ export function upsertDecision(
   const canonical = concernLines(review, pythonName, lines);
   const kept = current.filter((item) => {
     if (item.python_name !== pythonName) return true;
-    const existing = concernLines(review, pythonName, item.python_lines);
+    const existing = concernLines(review, pythonName, item.python_lines ?? []);
     return !sameLines(existing, canonical);
   });
   return [...kept, { python_name: pythonName, python_lines: canonical, decision }];
