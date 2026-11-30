@@ -16,12 +16,21 @@ from psycopg import sql
 
 from legacylift.cobol.ai_review import ProgramFindings
 from legacylift.models import (
+    AnalyzedField,
+    AnalyzedParagraph,
+    ConvertedProjectFile,
+    DependencyLink,
+    EquivalenceCheck,
+    FileKind,
     FileReview,
     LineFinding,
+    ProgramSummary,
     Project,
     Run,
     RunKind,
     RunStatus,
+    SourceFile,
+    UnresolvedDependency,
 )
 from legacylift.neon_store import NeonProjectStore, connection_string
 
@@ -80,6 +89,100 @@ def test_reviews_are_read_back_by_a_new_store(database_url):
         assert second.get("1") == project
     finally:
         second.close()
+
+
+def test_every_run_field_is_read_back_by_a_new_store(database_url):
+    created = datetime(2026, 11, 30, tzinfo=UTC)
+    project = Project(
+        id="1",
+        name="Bank",
+        created_at=created,
+        files_added=1,
+        files=[SourceFile(id="1", name="PAY.cbl", kind=FileKind.PROGRAM, content="STOP RUN.")],
+        runs=[
+            Run(
+                id="1",
+                kind=RunKind.ANALYZE,
+                status=RunStatus.ANALYZED,
+                created_at=created,
+                dependencies=[
+                    DependencyLink(source="PAY.cbl", target="RATES.cpy", kind="copy", line=7)
+                ],
+                unresolved=[
+                    UnresolvedDependency(source="PAY.cbl", name="TAX", kind="call", line=9)
+                ],
+                programs=[
+                    ProgramSummary(
+                        source_name="PAY.cbl",
+                        program_id="PAY",
+                        fields=[AnalyzedField(level="01", name="WS-A", picture="9(3)", line=4)],
+                        paragraphs=[AnalyzedParagraph(name="MAIN", start_line=8, end_line=10)],
+                    )
+                ],
+            ),
+            Run(
+                id="2",
+                kind=RunKind.CONVERT,
+                status=RunStatus.DRAFT,
+                created_at=created,
+                files=[
+                    ConvertedProjectFile(
+                        source_file_id="1",
+                        source_name="PAY.cbl",
+                        python_name="PAY.py",
+                        program_name="PAY",
+                        python="print(1)\n",
+                        notes=[],
+                        status=RunStatus.DRAFT,
+                    )
+                ],
+            ),
+            Run(
+                id="3",
+                kind=RunKind.VERIFY,
+                status=RunStatus.MISMATCH,
+                created_at=created,
+                checks=[
+                    EquivalenceCheck(
+                        source_name="PAY.cbl",
+                        python_name="PAY.py",
+                        equivalent=False,
+                        cobol_stdout="+001\n",
+                        python_stdout="001\n",
+                        error="Output differs.",
+                        diff="-+001\n+001\n",
+                    ),
+                    EquivalenceCheck(source_name="FEE.cbl", python_name="FEE.py", equivalent=True),
+                ],
+            ),
+        ],
+    )
+    first = NeonProjectStore(database_url, max_projects=10)
+    first.add(project)
+    first.close()
+
+    second = NeonProjectStore(database_url, max_projects=10)
+    try:
+        assert second.get("1") == project
+        assert second.all() == [project]
+    finally:
+        second.close()
+
+
+def test_a_run_saved_from_a_stale_copy_does_not_erase_a_newer_run(database_url):
+    with make_client(None, database_url=database_url) as client:
+        service = client.app.state.project_service
+        project_id = service.create_demo_project().id
+        first_copy = service.get_project(project_id)
+        stale_copy = service.get_project(project_id)
+
+        analyzed, _ = service.analyze(first_copy)
+        converted = service.convert(stale_copy)
+
+        runs = service.get_project(project_id).runs
+    assert [(run.id, run.kind) for run in runs] == [("1", "analyze"), ("2", "convert")]
+    assert (analyzed.id, converted.id) == ("1", "2")
+    assert [run.id for run in stale_copy.runs] == ["1", "2"]
 
 
 def test_ai_findings_survive_an_api_restart_without_a_model_call(database_url, monkeypatch):

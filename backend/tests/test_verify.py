@@ -209,6 +209,22 @@ def test_runner_client_turns_a_rejected_request_into_runner_error(runner_url: st
         RunnerClient(runner_url).run_python({"../m.py": ""}, main="../m.py", data_files={})
 
 
+def test_runner_client_sends_the_runner_token():
+    server = make_server("127.0.0.1", 0, token="s3cret")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        result = RunnerClient(url, token="s3cret").run_python(
+            {"m.py": "print(7)"}, main="m.py", data_files={}
+        )
+        assert result.stdout == "7\n"
+        with pytest.raises(RunnerError, match="401"):
+            RunnerClient(url).run_python({"m.py": ""}, main="m.py", data_files={})
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 # --- compare_outputs ---
 
 

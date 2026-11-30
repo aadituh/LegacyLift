@@ -322,6 +322,7 @@ class ProjectService:
             ['BANKMAIN.cbl', 'TXNPOST.cbl', 'FEESCHED.cbl']
         """
         with self._lock:
+            self._refresh(project)
             for file in project.files:
                 if file.id == file_id:
                     project.files.remove(file)
@@ -410,6 +411,7 @@ class ProjectService:
             legacylift.errors.InvalidInputError: notes.txt must be .cbl, .cob, .cpy, or .dat.
         """
         with self._lock:
+            self._refresh(project)
             if not uploads or len(project.files) + len(uploads) > MAX_PROJECT_FILES:
                 raise InvalidInputError(f"A project needs 1 to {MAX_PROJECT_FILES} files.")
 
@@ -737,6 +739,19 @@ class ProjectService:
             model=GEMINI_MODEL,
         )
 
+    def _refresh(self, project: Project) -> None:
+        """Copy the latest saved state onto ``project``. The caller holds the lock.
+
+        Args:
+            project: The caller's copy. Left as is when the project was deleted
+                or the store returned this same object.
+        """
+        saved = self.store.get(project.id)
+        if saved is None or saved is project:
+            return
+        for name in Project.model_fields:
+            setattr(project, name, getattr(saved, name))
+
     def _attach_file(self, project: Project, name: str, kind: FileKind, content: str) -> SourceFile:
         """Add a file with the project's next file ID. The caller holds the lock and saves.
 
@@ -766,6 +781,7 @@ class ProjectService:
             The new run.
         """
         with self._lock:
+            self._refresh(project)
             run = Run(
                 id=str(len(project.runs) + 1),
                 kind=kind,

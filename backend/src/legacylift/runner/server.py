@@ -1,6 +1,8 @@
 """HTTP server for the runner container: ``python -m legacylift.runner.server``.
 
-JSON in, JSON out. Only the API can reach it (Compose puts it on an internal network).
+JSON in, JSON out. Compose keeps it on an internal network with the API. When
+``RUNNER_TOKEN`` is set (a public host such as Render), ``POST`` routes also need
+``Authorization: Bearer <token>`` or answer 401; ``/health`` stays open.
 
 | Route | Body | Result |
 | --- | --- | --- |
@@ -9,10 +11,10 @@ JSON in, JSON out. Only the API can reach it (Compose puts it on an internal net
 | ``POST /run/python`` | ``scripts``, ``main``, optional ``data_files`` | ``RunResult`` fields |
 
 Each file map is ``{"NAME.cbl": "text"}``. Errors are ``{"detail": message}`` with
-400 (bad body), 404, 411 (no length), 413 (too large), or 500.
+400 (bad body), 401 (token), 404, 411 (no length), 413 (too large), or 500.
 
-Settings come from ``RUNNER_HOST``, ``RUNNER_PORT``, ``RUNNER_TIMEOUT_SECONDS``,
-``RUNNER_MAX_OUTPUT_BYTES``, and ``RUNNER_MAX_REQUEST_BYTES``.
+Settings come from ``RUNNER_HOST``, ``RUNNER_PORT`` (or ``PORT``), ``RUNNER_TOKEN``,
+``RUNNER_TIMEOUT_SECONDS``, ``RUNNER_MAX_OUTPUT_BYTES``, and ``RUNNER_MAX_REQUEST_BYTES``.
 
 Example:
     >>> import json, threading, urllib.request
@@ -26,10 +28,12 @@ Example:
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import threading
 import traceback
+from collections.abc import Mapping
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -52,6 +56,7 @@ def make_server(
     *,
     limits: Limits | None = None,
     max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTES,
+    token: str | None = None,
 ) -> ThreadingHTTPServer:
     """Build the server; call ``serve_forever()`` on it to start.
 
@@ -60,6 +65,7 @@ def make_server(
         port: Port to listen on; ``0`` picks a free one.
         limits: Limits for every run; ``Limits()`` when ``None``.
         max_request_bytes: Largest request body accepted.
+        token: When set, ``POST`` requests must send ``Authorization: Bearer <token>``.
 
     Returns:
         The server, already bound to the port.
@@ -69,6 +75,7 @@ def make_server(
     class Handler(RunnerHandler):
         limits = run_limits
         max_body = max_request_bytes
+        required_token = token
 
     return ThreadingHTTPServer((host, port), Handler)
 
@@ -78,6 +85,7 @@ class RunnerHandler(BaseHTTPRequestHandler):
 
     limits = Limits()
     max_body = DEFAULT_MAX_REQUEST_BYTES
+    required_token: str | None = None
 
     def do_GET(self) -> None:
         """Answer ``/health``."""
@@ -90,6 +98,9 @@ class RunnerHandler(BaseHTTPRequestHandler):
         """Run COBOL or Python and send the ``RunResult``."""
         if self.path not in ("/run/cobol", "/run/python"):
             self._send(HTTPStatus.NOT_FOUND, {"detail": "Not found"})
+            return
+        if not self._token_ok():
+            self._send(HTTPStatus.UNAUTHORIZED, {"detail": "Missing or wrong runner token"})
             return
         length = self.headers.get("Content-Length", "")
         if not length.isdigit():
@@ -129,6 +140,13 @@ class RunnerHandler(BaseHTTPRequestHandler):
             limits=self.limits,
         )
 
+    def _token_ok(self) -> bool:
+        """Return whether the request carries the required token, if one is set."""
+        if self.required_token is None:
+            return True
+        sent = self.headers.get("Authorization", "")
+        return hmac.compare_digest(sent.encode(), f"Bearer {self.required_token}".encode())
+
     def _send(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         data = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -141,13 +159,29 @@ class RunnerHandler(BaseHTTPRequestHandler):
 def _files(body: dict[str, Any], key: str, *, required: bool = True) -> dict[str, str]:
     """Read a ``{"name": "text"}`` map from the body."""
     value = body.get(key)
-    if value is None and not required:
+    if not required and (value is None or value == {}):
         return {}
     if not isinstance(value, dict) or not value:
         raise BadRequest(f"{key!r} must be a non-empty object of file name to text.")
     if not all(isinstance(name, str) and isinstance(text, str) for name, text in value.items()):
         raise BadRequest(f"{key!r} must map file names to text.")
     return value
+
+
+def listen_port(environ: Mapping[str, str]) -> int:
+    """Return the port to listen on: ``RUNNER_PORT``, else ``PORT`` (Render), else 8001.
+
+    Args:
+        environ: Environment variables, such as ``os.environ``.
+
+    Returns:
+        The port number.
+
+    Example:
+        >>> listen_port({"PORT": "10000"})
+        10000
+    """
+    return int(environ.get("RUNNER_PORT") or environ.get("PORT") or DEFAULT_PORT)
 
 
 def main() -> None:
@@ -159,9 +193,10 @@ def main() -> None:
     )
     server = make_server(
         env("RUNNER_HOST", "0.0.0.0"),  # inside the container only
-        int(env("RUNNER_PORT", str(DEFAULT_PORT))),
+        listen_port(os.environ),
         limits=limits,
         max_request_bytes=int(env("RUNNER_MAX_REQUEST_BYTES", str(DEFAULT_MAX_REQUEST_BYTES))),
+        token=env("RUNNER_TOKEN") or None,
     )
     print(f"LegacyLift runner listening on port {server.server_port}", flush=True)
     server.serve_forever()

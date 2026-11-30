@@ -424,21 +424,6 @@ def _assign_to_target(expr: str, target: Value, *, rounded: bool = False) -> str
     return _store_text(expr, target)
 
 
-def _default_for_picture(picture: str) -> Value:
-    """Default VALUE for a supported PIC (0 / '')."""
-    is_number, is_float, integers, decimals, signed, length = _pic_meta(picture)
-    if is_number:
-        return _value_for_field(
-            "0",
-            is_number=True,
-            is_float=is_float,
-            integers=integers,
-            decimals=decimals,
-            signed=signed,
-        )
-    return _value_for_field("''", is_number=False, is_float=False, length=length)
-
-
 def translate_value(text: str, model: FieldModel) -> Value | None:
     """Translate one COBOL value: a literal, ``ZERO``/``SPACES``, or a field name.
 
@@ -1755,7 +1740,6 @@ def build_script(
             stubs.append("")
 
     body: list[str] = [*storage]
-    ", ".join(field_vars)
 
     for cobol_name, para_lines in paragraphs:
         nested = variable_name(cobol_name)
@@ -1772,7 +1756,9 @@ def build_script(
         if nl:
             chunk.append(f"nonlocal {nl}")
         usable = [line for line in para_lines if line != ""]
-        chunk.extend(usable if usable else ["pass"])
+        chunk.extend(usable)
+        if not any(not line.lstrip().startswith("#") for line in chunk):
+            chunk.append("pass")  # only TODO comments: Python needs a statement
         body.extend(f"    {line}" for line in chunk)
 
     if preamble:

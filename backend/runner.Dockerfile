@@ -19,7 +19,7 @@ RUN useradd --create-home --uid 1001 runner
 USER runner
 WORKDIR /tmp
 
-ENV PYTHONUNBUFFERED=1 \
-    RUNNER_PORT=8001
+# Listens on RUNNER_PORT, else PORT (set by Render), else 8001.
+ENV PYTHONUNBUFFERED=1
 EXPOSE 8001
 CMD ["python", "-m", "legacylift.runner.server"]

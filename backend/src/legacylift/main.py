@@ -91,7 +91,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store = NeonProjectStore(settings.database_url, settings.max_projects)
     else:
         store = ProjectStore(settings.data_dir, settings.max_projects)
-    runner = RunnerClient(settings.runner_url) if settings.enable_runner else None
+    runner = (
+        RunnerClient(settings.runner_url, token=settings.runner_token)
+        if settings.enable_runner
+        else None
+    )
     translator = Translator.from_settings(settings)
     app.state.settings = settings
     app.state.translator = translator

@@ -23,7 +23,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql://legacylift:legacylift@db:5432/legacylift
+      # DATABASE_URL in the root .env (such as Neon) wins; otherwise the db service below.
+      DATABASE_URL: ${DATABASE_URL:-postgresql://legacylift:legacylift@db:5432/legacylift}
       LEGACYLIFT_ENABLE_RUNNER: "true"
       LEGACYLIFT_RUNNER_URL: http://runner:8001
       # No value: Compose passes it from the root .env or the shell, if it is set.

@@ -14,7 +14,7 @@ from legacylift.models import (
     RunStatus,
     SourceFile,
 )
-from legacylift.neon_store import SCHEMA_PATH, project_from_parts, review_columns
+from legacylift.neon_store import RUN_DETAILS, SCHEMA_PATH, project_from_parts
 
 REPO_SCHEMA = Path(__file__).parents[2] / "database" / "schema.sql"
 
@@ -58,19 +58,20 @@ def test_rows_round_trip_to_the_project_model():
         },
         [{"id": "1", "name": "PAY.cbl", "kind": "program", "content": "STOP RUN."}],
         [{"id": "1", "kind": "convert", "status": "review_required", "created_at": created}],
-        [
-            {
-                "run_id": "1",
-                "source_file_id": "1",
-                "source_name": "PAY.cbl",
-                "python_name": "PAY.py",
-                "program_name": "PAY",
-                "python": "print(1)\n",
-                "notes": ["Line 9: STOP RUN"],
-                "status": "review_required",
-            }
-        ],
-        [],
+        {
+            "converted_files": [
+                {
+                    "run_id": "1",
+                    "source_file_id": "1",
+                    "source_name": "PAY.cbl",
+                    "python_name": "PAY.py",
+                    "program_name": "PAY",
+                    "python": "print(1)\n",
+                    "notes": ["Line 9: STOP RUN"],
+                    "status": "review_required",
+                }
+            ]
+        },
     )
     assert restored == project
 
@@ -105,16 +106,15 @@ def test_review_rows_round_trip_to_the_ai_review_run():
             {"id": "1", "kind": "convert", "status": "draft", "created_at": created},
             {"id": "2", "kind": "ai_review", "status": "concerns", "created_at": created},
         ],
-        [],
-        [{"run_id": "2", **review_columns(review)}],
+        {"file_reviews": [{"run_id": "2", **review.model_dump(mode="json")}]},
     )
     assert restored == project
 
 
-def test_schema_has_a_table_for_ai_findings():
+def test_schema_has_a_table_for_each_run_list():
     schema = REPO_SCHEMA.read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS file_reviews" in schema
-    assert "REFERENCES runs (project_id, id) ON DELETE CASCADE" in schema
+    for table, _, _ in RUN_DETAILS:
+        assert f"CREATE TABLE IF NOT EXISTS {table} (" in schema
 
 
 def test_api_reads_the_database_folder_schema():

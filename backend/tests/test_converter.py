@@ -548,3 +548,19 @@ def test_project_convert_expands_copybooks(client):
     assert not any("COPY ACCTDEF" in n for n in file_result["notes"])
     assert "def txnpost(" in file_result["python"]
     assert "acct_balance" in file_result["python"]
+
+
+def test_paragraph_with_only_review_notes_still_compiles():
+    source = (
+        "PROGRAM-ID. NOWS.\n"
+        "PROCEDURE DIVISION.\n"
+        "MAIN-PARA.\n"
+        '    DISPLAY "START".\n'
+        "    PERFORM OPEN-FILES.\n"
+        "    STOP RUN.\n"
+        "OPEN-FILES.\n"
+        "    OPEN INPUT ACCT-FILE.\n"
+    )
+    draft = translate_program(source)
+    assert draft.notes == ["Line 8: OPEN INPUT ACCT-FILE"]
+    assert run_python(draft.python) == "START\n"

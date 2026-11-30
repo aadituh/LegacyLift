@@ -73,12 +73,13 @@ Environment variables, or `backend/.env` (copy [`.env.example`](.env.example)). 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LEGACYLIFT_CORS_ORIGINS` | none | Extra frontend origins, comma-separated. Local Vite and `https://aadituh.github.io` are always allowed. |
-| `DATABASE_URL` | none | Neon PostgreSQL connection string. When set, projects, files, runs, and AI review findings are stored in the database, and [`database/schema.sql`](../database/schema.sql) (repo root) is applied at startup. |
+| `DATABASE_URL` | none | Neon PostgreSQL connection string. When set, projects, files, runs, and each run's results (generated Python, verify checks, analyze links and summaries, AI review findings) are stored in the database, and [`database/schema.sql`](../database/schema.sql) (repo root) is applied at startup. |
 | `LEGACYLIFT_DATA_DIR` | `data/projects` | Used when `DATABASE_URL` is unset: projects are saved as `<id>.json` (plus `last_id.txt`, the ID counter), relative to where uvicorn starts. Git ignores `backend/data/`. Render resets it on redeploy. |
 | `LEGACYLIFT_MAX_PROJECTS` | `100` | Projects kept; the oldest is deleted first. |
 | `LEGACYLIFT_MAX_REQUEST_BYTES` | `24000000` | Largest request body. |
 | `LEGACYLIFT_ENABLE_RUNNER` | `false` | Lets verify run code in the runner container. Compose sets it to `true`. |
 | `LEGACYLIFT_RUNNER_URL` | `http://runner:8001` | The runner container's address. |
+| `LEGACYLIFT_RUNNER_TOKEN` | unset | Sent to the runner as `Authorization: Bearer <token>`. Set it to the runner's `RUNNER_TOKEN` when the runner is public (Render). |
 | `LEGACYLIFT_TOKEN_SECRET` | unset | HMAC secret for login tokens. Set it on Render and in `backend/.env`. Never commit it. Login cannot sign a token until it is set. |
 | `LEGACYLIFT_TOKEN_TTL_SECONDS` | `86400` | How long a login token stays valid (24 hours). |
 | `LEGACYLIFT_REQUIRE_LOGIN` | `false` | When `true`, every `/api/projects` route requires `Authorization: Bearer <token>`. A Neon Auth token still sets the owner and limits the list when this is off. |
@@ -172,9 +173,11 @@ The password is hashed with Argon2 and is never stored or logged. The response f
 | `POST /run/cobol` | `programs`, `main`, optional `copybooks`, `data_files` (each `{"NAME": "text"}`) | `ok`, `stage` (`compile`/`run`), `exit_code`, `stdout`, `stderr`, `timed_out`, `output_truncated` |
 | `POST /run/python` | `scripts`, `main`, optional `data_files` | Same fields |
 
-Each run gets a new temporary folder: COBOL compiles with `cobc -x -I <copybooks> <main> <called programs>` (fixed format), data files sit in the working folder, and Python runs as `python -I`. Settings: `RUNNER_TIMEOUT_SECONDS` (10), `RUNNER_MAX_OUTPUT_BYTES` (256000), `RUNNER_MAX_REQUEST_BYTES` (2000000), `RUNNER_PORT` (8001).
+Each run gets a new temporary folder: COBOL compiles with `cobc -x -I <copybooks> <main> <called programs>` (fixed format), data files sit in the working folder, and Python runs as `python -I`. Settings: `RUNNER_TIMEOUT_SECONDS` (10), `RUNNER_MAX_OUTPUT_BYTES` (256000), `RUNNER_MAX_REQUEST_BYTES` (2000000), `RUNNER_PORT` (else `PORT`, else 8001), `RUNNER_TOKEN` (unset: no token; set: `POST` routes answer 401 without `Authorization: Bearer <token>`, `/health` stays open).
 
-Build and start only the runner: `docker compose up --build runner`. Tests that need `cobc` are skipped when it isn't installed.
+Build and start only the runner: `docker compose up --build runner`.
+
+On Render: a Docker web service with Dockerfile path `backend/runner.Dockerfile`, Docker context `.` (repository root), health check path `/health`, and `RUNNER_TOKEN` set. On the API service set `LEGACYLIFT_ENABLE_RUNNER=true`, `LEGACYLIFT_RUNNER_URL=https://<runner>.onrender.com`, and `LEGACYLIFT_RUNNER_TOKEN` to the same token. A free service sleeps when idle; open `/health` before a demo. Tests that need `cobc` are skipped when it isn't installed.
 
 ### Recorded COBOL output
 
