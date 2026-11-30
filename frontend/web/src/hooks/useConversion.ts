@@ -212,7 +212,7 @@ export function useConversion() {
             state.analysis?.dependencies,
           ),
           ruleNotesFromDrafts(state.results),
-          findingsFromReview(state.review),
+          findingsFromReview(state.review, state.decisions),
         ),
         "audit-report.csv",
         "text/csv;charset=utf-8",

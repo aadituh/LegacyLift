@@ -261,6 +261,27 @@
   display: grid;
   gap: 20px;
 }
+.audit-terms {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.audit-terms div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+.audit-terms dt,
+.audit-terms dd {
+  margin: 0;
+}
+.audit-terms dt {
+  flex: 0 0 auto;
+}
+.audit-terms dd {
+  overflow-wrap: anywhere;
+}
 .audit-group + .audit-group {
   margin-top: 18px;
   padding-top: 16px;

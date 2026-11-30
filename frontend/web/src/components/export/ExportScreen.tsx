@@ -87,6 +87,7 @@ export function ExportScreen() {
             analysis={c.analysis}
             notes={ruleNotesFromDrafts(c.results)}
             review={c.review}
+            decisions={c.decisions}
           />
         )}
       </div>

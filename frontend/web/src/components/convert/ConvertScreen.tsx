@@ -194,7 +194,7 @@ export function ConvertScreen() {
               isVerifying={c.busy === "verifying"}
               dependencies={c.analysis?.dependencies ?? []}
               notes={ruleNotesFromDrafts(c.results)}
-              findings={findingsFromReview(c.review)}
+              findings={findingsFromReview(c.review, c.decisions)}
             />
           ) : (
             <>

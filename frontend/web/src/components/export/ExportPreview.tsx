@@ -3,6 +3,7 @@ import { useState } from "react";
 import type {
   AIReviewResponse,
   ConvertedFile,
+  ReviewDecision,
   SourceFile,
   AnalyzeResponse,
   VerifyResponse,
@@ -25,6 +26,7 @@ export function ExportPreview({
   analysis,
   notes,
   review,
+  decisions = [],
 }: {
   file: ConvertedFile;
   source?: SourceFile;
@@ -32,8 +34,9 @@ export function ExportPreview({
   analysis: AnalyzeResponse | null;
   notes: ReturnType<typeof ruleNotesFromDrafts>;
   review: AIReviewResponse | null;
+  decisions?: ReviewDecision[];
 }) {
-  const findings = findingsFromReview(review);
+  const findings = findingsFromReview(review, decisions);
   const [view, setView] = useState<View>("python");
   return (
     <section id="export-preview" className="export-preview">

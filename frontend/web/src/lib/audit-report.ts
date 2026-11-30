@@ -2,17 +2,21 @@ import type {
   AIReviewResponse,
   ConvertedFile,
   DependencyLink,
+  ReviewDecision,
   VerifyResponse,
 } from "@/types/api";
 import { formatLineList, outputLines, verificationStatus } from "./format";
+import { sameLines } from "./saved-python";
 export type CalledProgram = { program: string; caller: string };
 export type AuditRuleNote = { program: string; note: string };
-export type AuditDecision = "approved" | "declined" | "open";
+export type AuditDecision =
+  "approved" | "declined" | "open" | "supported" | "no replacement";
 export type AuditFinding = {
   file: string;
   lines: string;
   note: string;
   decision: AuditDecision;
+  suggestion: string;
 };
 export function ruleNotesFromDrafts(
   files: Pick<ConvertedFile, "source_name" | "notes">[],
@@ -23,16 +27,69 @@ export function ruleNotesFromDrafts(
 }
 export function findingsFromReview(
   review: AIReviewResponse | null,
+  decisions: ReviewDecision[] = [],
 ): AuditFinding[] {
   if (!review) return [];
-  return review.files.flatMap((file) =>
-    [...(file.matches ?? []), ...(file.concerns ?? [])].map((finding) => ({
-      file: file.source_name,
-      lines: findingLines(finding.cobol_lines, finding.python_lines),
-      note: finding.detail,
-      decision: "open" as const,
-    })),
+  return review.files.flatMap((file) => [
+    ...(file.matches ?? []).map((finding) =>
+      auditFinding(file.source_name, finding, "supported"),
+    ),
+    ...(file.concerns ?? []).map((finding) => {
+      const suggestion = finding.suggestion?.trim() ?? "";
+      return auditFinding(
+        file.source_name,
+        finding,
+        suggestion
+          ? savedDecision(decisions, file.python_name, finding.python_lines)
+          : "no replacement",
+        suggestion,
+      );
+    }),
+  ]);
+}
+function auditFinding(
+  file: string,
+  finding: { cobol_lines?: number[]; python_lines?: number[]; detail: string },
+  decision: AuditDecision,
+  suggestion = "",
+): AuditFinding {
+  return {
+    file,
+    lines: findingLines(finding.cobol_lines, finding.python_lines),
+    note: finding.detail,
+    decision,
+    suggestion,
+  };
+}
+export function isApproval(finding: AuditFinding) {
+  return (
+    finding.decision === "open" ||
+    finding.decision === "approved" ||
+    finding.decision === "declined"
   );
+}
+function findingRow(section: string, finding: AuditFinding) {
+  return [
+    section,
+    finding.file,
+    finding.lines,
+    finding.note,
+    finding.decision,
+    finding.suggestion,
+  ];
+}
+function savedDecision(
+  decisions: ReviewDecision[],
+  pythonName: string,
+  lines: number[] = [],
+): AuditDecision {
+  const choice = decisions.find(
+    (item) =>
+      item.python_name === pythonName && sameLines(item.python_lines, lines),
+  );
+  if (choice?.decision === "approve") return "approved";
+  if (choice?.decision === "decline") return "declined";
+  return "open";
 }
 function findingLines(cobol: number[] = [], python: number[] = []) {
   const parts = [
@@ -92,17 +149,13 @@ export function buildAuditReportCsv(
       ]);
   }
   rows.push([]);
-  rows.push(["section", "program", "lines", "note", "decision"]);
+  rows.push(["section", "program", "lines", "note", "decision", "suggestion"]);
   for (const note of notes)
-    rows.push(["rule note", note.program, "", note.note, ""]);
-  for (const finding of findings)
-    rows.push([
-      "ai finding",
-      finding.file,
-      finding.lines,
-      finding.note,
-      finding.decision,
-    ]);
+    rows.push(["rule note", note.program, "", note.note, "", ""]);
+  for (const finding of findings.filter((item) => !isApproval(item)))
+    rows.push(findingRow("ai finding", finding));
+  for (const finding of findings.filter(isApproval))
+    rows.push(findingRow("ai approval", finding));
   return (
     "\uFEFF" +
     rows.map((row) => row.map(csvCell).join(",")).join("\r\n") +

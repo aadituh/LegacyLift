@@ -59,16 +59,24 @@ describe("audit report", () => {
       [
         {
           file: "MAIN.cbl",
+          lines: "COBOL 9",
+          note: "DISPLAY prints.",
+          decision: "supported",
+          suggestion: "",
+        },
+        {
+          file: "MAIN.cbl",
           lines: "COBOL 36",
           note: "Check the file.",
           decision: "declined",
+          suggestion: "accounts = open_input()",
         },
       ],
     );
     expect(csv).toContain("\uFEFFprogram,status,error,line,cobol,python\r\n");
     expect(csv).toContain("MAIN.cbl,verified,,1,hello,hello");
     expect(csv).toContain(
-      "\r\n\r\nsection,program,lines,note,decision\r\nrule note,MAIN.cbl,,Line 12: OPEN INPUT,\r\nai finding,MAIN.cbl,COBOL 36,Check the file.,declined\r\n",
+      "\r\n\r\nsection,program,lines,note,decision,suggestion\r\nrule note,MAIN.cbl,,Line 12: OPEN INPUT,,\r\nai finding,MAIN.cbl,COBOL 9,DISPLAY prints.,supported,\r\nai approval,MAIN.cbl,COBOL 36,Check the file.,declined,accounts = open_input()\r\n",
     );
   });
   it("leaves the AI section empty when the project has no review", () => {
@@ -77,9 +85,10 @@ describe("audit report", () => {
       [],
       [{ program: "MAIN.cbl", note: "Line 4: STOP RUN" }],
     );
-    expect(csv).toContain("section,program,lines,note,decision");
+    expect(csv).toContain("section,program,lines,note,decision,suggestion");
     expect(csv).toContain("rule note,MAIN.cbl,,Line 4: STOP RUN,");
     expect(csv).not.toContain("ai finding,");
+    expect(csv).not.toContain("ai approval,");
   });
   it("reads converter notes and marks saved AI findings open", () => {
     expect(
@@ -93,6 +102,8 @@ describe("audit report", () => {
         run_id: "4",
         status: "concerns",
         model: "gemini-3.5-flash-lite",
+        provider: "gemini",
+        routing_note: "",
         files: [
           {
             source_name: "MAIN.cbl",
@@ -115,16 +126,61 @@ describe("audit report", () => {
         file: "MAIN.cbl",
         lines: "COBOL 9; Python 3",
         note: "DISPLAY prints.",
-        decision: "open",
+        decision: "supported",
+        suggestion: "",
       },
       {
         file: "MAIN.cbl",
         lines: "COBOL 12",
         note: "OPEN stays.",
-        decision: "open",
+        decision: "no replacement",
+        suggestion: "",
       },
     ]);
     expect(findingsFromReview(null)).toEqual([]);
+    const review = {
+      project_id: "1",
+      run_id: "4",
+      status: "concerns" as const,
+      model: "gemini-3.5-flash-lite",
+      provider: "gemini",
+      routing_note: "",
+      files: [
+        {
+          source_name: "MAIN.cbl",
+          python_name: "MAIN.py",
+          matches: [],
+          concerns: [
+            {
+              cobol_lines: [12],
+              python_lines: [4],
+              detail: "OPEN stays.",
+              suggestion: "keep_open()",
+            },
+            {
+              cobol_lines: [20],
+              python_lines: [8],
+              detail: "Fee is kept.",
+              suggestion: "fee = amount",
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      findingsFromReview(review, [
+        {
+          python_name: "MAIN.py",
+          python_lines: [4],
+          decision: "decline",
+        },
+        {
+          python_name: "MAIN.py",
+          python_lines: [8],
+          decision: "approve",
+        },
+      ]).map((finding) => finding.decision),
+    ).toEqual(["declined", "approved"]);
   });
   it("deduplicates called programs and omits them when not compared", () => {
     const links = [
