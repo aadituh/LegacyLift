@@ -365,7 +365,7 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
             "",
             verify_note,
             "",
-            "Regenerate: from `backend/`, run "
+            "Regenerate: from `backend/`, run " +
             "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`.",
             "",
             "Optional CardDemo rows: add the six-file sets under `backend/tests/data/cardemo/` "
