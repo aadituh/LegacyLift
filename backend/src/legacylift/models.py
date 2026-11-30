@@ -234,6 +234,8 @@ class LineFinding(BaseModel):
         cobol_lines: 1-based lines in the COBOL source. Empty if none apply.
         python_lines: 1-based lines in the generated Python. Empty if none apply.
         detail: One sentence on why these lines match or need a human look.
+        suggestion: Python that should replace ``python_lines``. ``None`` when
+            there is no safe replacement.
     """
 
     cobol_lines: list[int] = Field(default_factory=list)

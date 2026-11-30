@@ -388,6 +388,8 @@ class AIReviewResponse(BaseModel):
             ``gemini-3.5-flash-lite`` when that provider answers.
         files: One comparison per program, each with ``matches`` and ``concerns``.
             Every finding has ``cobol_lines``, ``python_lines``, and ``detail``.
+            A concern may also include ``suggestion``, the Python that should
+            replace its ``python_lines``. ``None`` means there is no safe fix.
         provider: ``gemini``, ``groq``, or ``openrouter``.
         routing_note: Why that provider was chosen, including a fallback.
         groq_usage: Latest Groq snapshot for the Groq model on the request.
