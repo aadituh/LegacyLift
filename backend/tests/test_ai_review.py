@@ -12,6 +12,7 @@ from legacylift.cobol.ai_review import (
     build_prompt,
     drop_unsafe_suggestions,
     request_gemini_review,
+    send_gemini_review,
 )
 from legacylift.errors import AIReviewError
 from legacylift.models import LineFinding
@@ -66,6 +67,46 @@ def test_request_parses_mocked_gemini_json():
     assert parsed.matches[0].cobol_lines == [9]
     assert parsed.concerns[0].python_lines == []
     assert parsed.concerns[0].detail == "PERFORM was not proven."
+
+
+def test_send_reports_gemini_usage_and_a_retried_503(monkeypatch):
+    review = {"matches": [], "concerns": []}
+    body = json.dumps(
+        {
+            "candidates": [{"content": {"parts": [{"text": json.dumps(review)}]}}],
+            "usageMetadata": {
+                "promptTokenCount": 1200,
+                "candidatesTokenCount": 80,
+                "totalTokenCount": 1310,
+                "trafficType": "ON_DEMAND",
+            },
+        }
+    )
+    calls = []
+
+    class FakeResponse:
+        def read(self):
+            return body.encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, None)
+        return FakeResponse()
+
+    monkeypatch.setattr("legacylift.cobol.ai_review.time.sleep", lambda seconds: None)
+    with patch.object(urllib.request, "urlopen", fake_urlopen):
+        sent = send_gemini_review("prompt", api_key="secret-key", timeout=5)
+
+    assert (sent.prompt_tokens, sent.completion_tokens, sent.total_tokens) == (1200, 80, 1310)
+    assert sent.attempts == 2
+    assert sent.findings.concerns == []
 
 
 def test_parse_findings_accepts_a_wrapped_review_and_string_items():
