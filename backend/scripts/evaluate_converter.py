@@ -686,7 +686,7 @@ Numbers below are taken only from the program table in this file.
             "",
             verify_note,
             "",
-            "Regenerate after new uploads: from `backend/`, run "
+            "Regenerate after new uploads: from `backend/`, run " +
             "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`. "
             "To pull website projects into `tests/data/eval-projects/` first: "
             "`--sync-api https://legacylift-api.onrender.com` (add `--api-token` when required).",
