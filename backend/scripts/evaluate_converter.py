@@ -18,7 +18,7 @@ import io
 import re
 import shutil
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +35,9 @@ from legacylift.cobol.converter import translate_program  # noqa: E402
 from legacylift.runner.sandbox import run_cobol, run_python as sandbox_run_python  # noqa: E402
 from legacylift.services.verification import compare_outputs  # noqa: E402
 
+# Subprograms that are only meaningful under a driver (no standalone verify).
+SUBPROGRAMS = frozenset({"TXNPOST.cbl", "INTCALC.cbl", "STOCKCHK.cbl"})
+
 
 def run_python(code: str) -> str:
     """Run generated Python as ``__main__`` and return stdout."""
@@ -44,6 +47,11 @@ def run_python(code: str) -> str:
     return output.getvalue()
 
 
+def read_fixture(path: Path) -> str:
+    """Read a recorded GnuCOBOL stdout fixture (tolerate BOM)."""
+    return path.read_text(encoding="utf-8-sig")
+
+
 @dataclass
 class Row:
     codebase: str
@@ -51,7 +59,7 @@ class Row:
     lines: int
     review_notes: int
     python_runs: bool
-    verify_match: str  # yes | no | n/a | convert error: ...
+    verify_match: str  # yes | no | n/a (subprogram) | not run | convert error: ...
 
 
 def count_lines(text: str) -> int:
@@ -88,7 +96,7 @@ def evaluate_file(
         run_python(draft.python)
     except Exception:  # noqa: BLE001
         py_runs = False
-    verify = "n/a"
+
     if verify_setup:
         if shutil.which("cobc"):
             verify = _verify_live(draft.python, **verify_setup)
@@ -97,7 +105,12 @@ def evaluate_file(
             same, _ = compare_outputs(verify_setup["cobol_stdout"], py_out)
             verify = "yes" if same else "no"
         else:
-            verify = "n/a"
+            verify = "not run"
+    elif path.name in SUBPROGRAMS:
+        verify = "n/a (subprogram)"
+    else:
+        verify = "not run"
+
     return Row(codebase, path.name, lines, note_count, py_runs, verify), list(draft.notes)
 
 
@@ -131,19 +144,35 @@ def statement_buckets(notes: list[str]) -> Counter[str]:
     for note in notes:
         line = note.split(": ", 1)[-1].strip()
         upper = line.upper()
-        if upper.startswith(("01 ", "05 ", "77 ", "88 ")) or "PIC" in upper.split()[:3]:
-            if any(ch in upper for ch in ("Z", ",", "$", "*")) and "PIC" in upper:
+        tokens = upper.split()
+        head = tokens[0] if tokens else ""
+
+        if head in {"AT", "NOT"} and "END" in upper:
+            counter["READ/WRITE (AT END)"] += 1
+            continue
+        if head.startswith("END-"):
+            counter["scope terminator (END-*)"] += 1
+            continue
+        if head == "COPY":
+            counter["COPY"] += 1
+            continue
+        if head in {"01", "05", "77", "88"} or "PIC" in tokens[:4]:
+            pic_match = re.search(r"PIC\s+(\S+)", upper)
+            pic_clause = pic_match.group(1) if pic_match else ""
+            if pic_clause and any(ch in pic_clause for ch in ("Z", ",", "$", "*")):
                 counter["edited PIC"] += 1
+            elif "COMP-3" in upper or "COMPUTATIONAL-3" in upper:
+                counter["DATA (COMP-3)"] += 1
             else:
                 counter["DATA declaration"] += 1
             continue
-        if upper.startswith("FD ") or upper.startswith("SELECT "):
+        if head in {"FD", "SELECT"}:
             counter["FILE / SELECT"] += 1
             continue
-        if upper.startswith("OPEN ") or upper.startswith("CLOSE "):
+        if head in {"OPEN", "CLOSE"}:
             counter["OPEN/CLOSE"] += 1
             continue
-        if upper.startswith("READ ") or upper.startswith("WRITE ") or upper.startswith("REWRITE "):
+        if head in {"READ", "WRITE", "REWRITE"}:
             counter["READ/WRITE"] += 1
             continue
         m = re.match(r"([A-Z][A-Z0-9\-]*)", upper)
@@ -151,7 +180,7 @@ def statement_buckets(notes: list[str]) -> Counter[str]:
             counter["OTHER / unsupported"] += 1
             continue
         verb = m.group(1)
-        if verb in {
+        known = {
             "CALL",
             "PERFORM",
             "COMPUTE",
@@ -173,7 +202,8 @@ def statement_buckets(notes: list[str]) -> Counter[str]:
             "EXEC",
             "SET",
             "INITIALIZE",
-        }:
+        }
+        if verb in known:
             counter[verb] += 1
         else:
             counter["OTHER / unsupported"] += 1
@@ -181,8 +211,7 @@ def statement_buckets(notes: list[str]) -> Counter[str]:
 
 
 def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
-    rows: list[Row]
-    rows = []
+    rows: list[Row] = []
     all_notes: list[str] = []
     bank_cpy = load_copybooks(DATA)
 
@@ -200,7 +229,7 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
                 "main": name,
                 "copybooks": {},
                 "data_files": {},
-                "cobol_stdout": (RECORDED / "FEESCHED.out").read_text(encoding="utf-8"),
+                "cobol_stdout": read_fixture(RECORDED / "FEESCHED.out"),
             }
         elif name == "MONTHEND.cbl":
             verify_setup = {
@@ -208,7 +237,7 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
                 "main": name,
                 "copybooks": read_bank("FEERATES.cpy"),
                 "data_files": data_files,
-                "cobol_stdout": (RECORDED / "MONTHEND.out").read_text(encoding="utf-8"),
+                "cobol_stdout": read_fixture(RECORDED / "MONTHEND.out"),
             }
         elif name == "BANKMAIN.cbl":
             verify_setup = {
@@ -216,9 +245,7 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
                 "main": name,
                 "copybooks": read_bank("ACCTDEF.cpy", "TXNDEF.cpy"),
                 "data_files": data_files,
-                "cobol_stdout": (RECORDED / "bank" / "sample" / "BANKMAIN.out").read_text(
-                    encoding="utf-8"
-                ),
+                "cobol_stdout": read_fixture(RECORDED / "bank" / "sample" / "BANKMAIN.out"),
             }
         row, notes = evaluate_file(
             "Sample bank", path, copybooks=bank_cpy, verify_setup=verify_setup
@@ -226,10 +253,9 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
         rows.append(row)
         all_notes.extend(notes)
 
+    describe_cpy = load_copybooks(DESCRIBE)
     for path in sorted(DESCRIBE.glob("*.cbl")):
-        row, notes = evaluate_file(
-            "Describe demo", path, copybooks=load_copybooks(DESCRIBE)
-        )
+        row, notes = evaluate_file("Describe demo", path, copybooks=describe_cpy)
         rows.append(row)
         all_notes.extend(notes)
 
@@ -275,30 +301,65 @@ def gather_rows(*, include_cardemo: bool) -> tuple[list[Row], Counter[str]]:
     return rows, statement_buckets(all_notes)
 
 
+def _row_cells(r: Row) -> str:
+    notes = str(r.review_notes) if r.review_notes >= 0 else "—"
+    py = "yes" if r.python_runs else "no"
+    return f"| `{r.program}` | {r.lines} | {notes} | {py} | {r.verify_match} |"
+
+
+def _summary_cells(r: Row) -> str:
+    notes = str(r.review_notes) if r.review_notes >= 0 else "—"
+    py = "yes" if r.python_runs else "no"
+    return f"| {r.codebase} | `{r.program}` | {r.lines} | {notes} | {py} | {r.verify_match} |"
+
+
 def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -> str:
     when = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     codebases = len({r.codebase for r in rows})
     programs = len(rows)
     no_ai = sum(1 for r in rows if r.review_notes == 0)
-    pct = (no_ai / programs * 100) if programs else 0.0
+    need_ai = programs - no_ai
+    pct_no_ai = (no_ai / programs * 100) if programs else 0.0
+    pct_need_ai = (need_ai / programs * 100) if programs else 0.0
     totals_line = (
-        f"**Totals:** {codebases} codebases, {programs} programs, "
-        f"{no_ai} programs with **zero** review notes "
-        f"({pct:.0f}% can run without AI)."
+        f"**Totals:** {codebases} codebases tried, {programs} programs, "
+        f"{no_ai} programs needed **no AI** "
+        f"({pct_no_ai:.0f}% with zero review notes; {pct_need_ai:.0f}% still need review/AI)."
     )
-    table = [
+
+    by_codebase: dict[str, list[Row]] = defaultdict(list)
+    for r in rows:
+        by_codebase[r.codebase].append(r)
+
+    project_sections: list[str] = []
+    for codebase, group in by_codebase.items():
+        g_no_ai = sum(1 for r in group if r.review_notes == 0)
+        project_sections.extend(
+            [
+                f"### {codebase}",
+                "",
+                f"{len(group)} programs; {g_no_ai} with zero review notes "
+                f"({g_no_ai / len(group) * 100:.0f}% without AI).",
+                "",
+                "| Program | COBOL lines | Review notes | Python runs | Verify match |",
+                "| --- | ---: | ---: | --- | --- |",
+                *[_row_cells(r) for r in group],
+                "",
+            ]
+        )
+
+    summary_table = [
+        "## All programs (summary)",
+        "",
         "| Codebase | Program | COBOL lines | Review notes | Python runs | Verify match |",
         "| --- | --- | ---: | ---: | --- | --- |",
+        *[_summary_cells(r) for r in rows],
     ]
-    for r in rows:
-        notes = str(r.review_notes) if r.review_notes >= 0 else "—"
-        py = "yes" if r.python_runs else "no"
-        table.append(
-            f"| {r.codebase} | `{r.program}` | {r.lines} | {notes} | {py} | {r.verify_match} |"
-        )
+
     stmt_table = [
-        "",
         "## Review notes by statement type",
+        "",
+        "Counts across every program in this run (why AI is needed when notes remain).",
         "",
         "| Statement / pattern | Count |",
         "| --- | ---: |",
@@ -309,13 +370,14 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
         stmt_table.append("| *(none)* | 0 |")
 
     rules = (
-        "The rule-based converter is enough when a program uses supported DISPLAY, MOVE, "
-        "ADD, SUBTRACT, PERFORM, IF, EVALUATE, CALL, COPY, and numeric COMPUTE/MULTIPLY/DIVIDE "
-        "on fields the rules already model."
+        "The rule-based converter is enough when a program converts with zero review notes—"
+        "supported DISPLAY, MOVE, ADD, SUBTRACT, PERFORM, IF, EVALUATE, CALL, COPY, and "
+        "numeric COMPUTE/MULTIPLY/DIVIDE on fields the rules already model."
     )
     ai = (
-        "AI is needed when review notes remain after rule conversion—especially OPEN/READ/WRITE, "
-        "edited pictures, FILE/SELECT, and statement forms the rules do not cover yet."
+        "AI is needed when review notes remain after rule conversion—most often MOVE into "
+        "edited pictures, DISPLAY of those fields, OPEN/READ/WRITE file I/O, COMP-3/COPY gaps, "
+        "and other forms the rules do not cover yet."
     )
     human = (
         "A person is still needed to accept or edit every AI proposal, resolve verify mismatches, "
@@ -327,34 +389,45 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
         "Verify match uses live GnuCOBOL (`cobc`) on this machine."
         if cobc
         else (
-            "Verify match compares generated Python stdout to **recorded** GnuCOBOL fixtures "
-            f"where available ({verified} yes, {mismatched} no; other programs are n/a)."
+            "Convert ran on every program above. Verify match compares generated Python stdout "
+            "to **recorded** GnuCOBOL fixtures where fixtures exist "
+            f"({verified} yes, {mismatched} no). "
+            "Subprograms are `n/a (subprogram)`; mains without a recorded fixture are `not run`."
         )
     )
-    slide = f"""## Slide (copy into Demo 3 deck)
 
-| Metric | Value |
-| --- | --- |
-| Codebases tried | {codebases} |
-| Programs converted | {programs} |
-| Zero review notes (no AI) | {no_ai} ({pct:.0f}%) |
-| Programs that still need review / AI | {programs - no_ai} |
+    # Percentages on the slide MUST come only from the table (same totals_line math).
+    slide = f"""## Slide (one slide — copy into Demo 3 deck)
+
+Numbers below are taken only from the program table in this file.
+
+| Metric | Value | From the table |
+| --- | --- | --- |
+| Codebases tried | {codebases} | distinct Codebase column values |
+| Programs converted | {programs} | row count |
+| Needed no AI (0 review notes) | {no_ai} ({pct_no_ai:.0f}%) | rows with Review notes = 0 |
+| Still need review / AI | {need_ai} ({pct_need_ai:.0f}%) | rows with Review notes > 0 |
 
 {totals_line}
 """
+
     return "\n".join(
         [
             "# LegacyLift converter evaluation",
             "",
-            f"Generated {when} by `backend/scripts/evaluate_converter.py` for [issue #197](https://github.com/aadituh/LegacyLift/issues/197).",
+            f"Generated {when} by `backend/scripts/evaluate_converter.py` for "
+            "[issue #197](https://github.com/aadituh/LegacyLift/issues/197).",
             "",
-            "Measured results from the current rule-based converter on in-repo test codebases.",
+            "Measured convert + verify results from the **current** rule-based converter. "
+            '"No AI" means the convert step produced **zero** review notes.',
             "",
             totals_line,
             "",
-            "## Programs",
+            "## Results by codebase",
             "",
-            *table,
+            *project_sections,
+            *summary_table,
+            "",
             *stmt_table,
             "",
             "## When rules, AI, and humans apply",
@@ -365,11 +438,11 @@ def render_markdown(rows: list[Row], stmt_counts: Counter[str], *, cobc: bool) -
             "",
             verify_note,
             "",
-            "Regenerate: from `backend/`, run " +
+            "Regenerate: from `backend/`, run "
             "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`.",
             "",
-            "Optional CardDemo rows: add the six-file sets under `backend/tests/data/cardemo/` "
-            + "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is not committed.",
+            "Optional CardDemo: place the six-file sets under `backend/tests/data/cardemo/` "
+            "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is gitignored.",
             "",
             slide,
         ]
@@ -380,13 +453,17 @@ def render_slide(rows: list[Row]) -> str:
     codebases = len({r.codebase for r in rows})
     programs = len(rows)
     no_ai = sum(1 for r in rows if r.review_notes == 0)
-    pct = (no_ai / programs * 100) if programs else 0.0
+    need_ai = programs - no_ai
+    pct_no_ai = (no_ai / programs * 100) if programs else 0.0
+    pct_need_ai = (need_ai / programs * 100) if programs else 0.0
     lines = [
         "# Converter evaluation (Demo 3)",
         "",
-        "One slide — numbers from `docs/evaluation.md`.",
+        "One slide — every percentage comes from `docs/evaluation.md` program table.",
         "",
-        f"**{codebases} codebases · {programs} programs · {no_ai} ({pct:.0f}%) with zero review notes**",
+        f"**{codebases} codebases · {programs} programs · "
+        f"{no_ai}/{programs} ({pct_no_ai:.0f}%) needed no AI · "
+        f"{need_ai}/{programs} ({pct_need_ai:.0f}%) still need review/AI**",
         "",
         "| Codebase | Program | Lines | Notes | Runs | Verify |",
         "| --- | --- | ---: | ---: | --- | --- |",
@@ -400,9 +477,9 @@ def render_slide(rows: list[Row]) -> str:
     lines.extend(
         [
             "",
-            "**Rules enough** when supported verbs cover the program. "
-            + "**AI needed** when review notes remain (I/O, edited PIC, unsupported forms). "
-            "**Human still needed** to accept AI edits and sign off verify.",
+            "**Rules enough:** zero review notes on supported verbs/fields. "
+            "**AI needed:** notes remain (edited PIC, MOVE/DISPLAY of edits, file I/O, COMP-3/COPY). "
+            "**Human still needed:** accept AI edits and sign off verify.",
             "",
         ]
     )
