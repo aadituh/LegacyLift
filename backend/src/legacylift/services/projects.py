@@ -18,6 +18,7 @@ records whether stdout matches (``verified`` / ``mismatch``), or
 
 import threading
 from dataclasses import dataclass
+from itertools import pairwise
 
 from legacylift.cobol import describe as describe_module
 from legacylift.cobol.ai_review import (
@@ -41,8 +42,11 @@ from legacylift.models import (
     FileCounts,
     FileKind,
     FileReview,
+    LineFinding,
     ProgramSummary,
     Project,
+    ReviewAction,
+    ReviewDecision,
     Run,
     RunKind,
     RunStatus,
@@ -380,7 +384,7 @@ class ProjectService:
         for converted in run.files:
             if converted.python_name == python_name:
                 return converted
-        if run.kind is not RunKind.CONVERT:
+        if run.kind not in {RunKind.CONVERT, RunKind.HUMAN_REVIEW}:
             raise NotFoundError("That run has no generated Python.")
         raise NotFoundError("Python file not found.")
 
@@ -586,8 +590,10 @@ class ProjectService:
     def verify(self, project: Project) -> Run:
         """Run each main program as COBOL and as its generated Python, and compare stdout.
 
-        Uses the latest convert run's drafts. Both runs get the project's ``.dat``
-        files; the COBOL compiles with the programs it calls and the copybooks.
+        Uses the latest human-review Python when that run is newer than the
+        convert run, and otherwise the latest convert run's drafts. Both runs
+        get the project's ``.dat`` files; the COBOL compiles with the programs
+        it calls and the copybooks.
         Programs that another program calls get no check of their own. Status is
         ``verified`` when every check matches, ``mismatch`` when any differs or
         fails, and ``not_verified`` when the runner is off or unreachable.
@@ -609,16 +615,127 @@ class ProjectService:
                 ...
             legacylift.errors.ProjectStateError: Convert the project before requesting verification.
         """
+        latest = self._python_to_verify(project)
+        status, checks = verify_project(self.runner, project, latest.files)
+        return self._save_run(project, RunKind.VERIFY, status, checks=checks)
+
+    def decide(self, project: Project, choices: list[ReviewDecision]) -> Run:
+        """Save approve and decline choices on a copy of the rule-based Python.
+
+        Each choice names a concern from the latest AI review. Approve replaces
+        that concern's Python lines with the review's suggestion. Decline leaves
+        those lines as the converter wrote them. The convert run is not changed.
+
+        Args:
+            project: The project. It must already have a convert run and an AI review.
+            choices: The full set of decisions to record. A later call starts again
+                from the convert draft.
+
+        Returns:
+            The saved human-review run. ``files`` is the reviewed Python.
+            ``decisions`` is the recorded choices.
+
+        Raises:
+            ProjectStateError: The project has not been converted or reviewed.
+            InvalidInputError: A choice does not match a concern, approves a
+                concern with no safe suggestion, or names lines the file does
+                not have.
+        """
+        draft = self._latest_convert(project)
+        review_run = self._ai_review_after(project, draft)
+        recorded = _recorded_decisions(review_run.reviews, choices)
+        files = [
+            converted.model_copy(
+                update={
+                    "python": _apply_decisions(
+                        converted.python,
+                        [
+                            decision
+                            for decision in recorded
+                            if decision.python_name == converted.python_name
+                        ],
+                    )
+                }
+            )
+            for converted in draft.files
+        ]
+        status = (
+            RunStatus.REVIEW_REQUIRED
+            if _suggestion_left_unapproved(review_run.reviews, recorded)
+            else RunStatus.DRAFT
+        )
+        return self._save_run(project, RunKind.HUMAN_REVIEW, status, files, decisions=recorded)
+
+    def restore(self, project: Project) -> Run:
+        """Save the rule-based draft again, with no approve or decline choices.
+
+        Args:
+            project: The project. It must already have a convert run.
+
+        Returns:
+            A human-review run whose Python matches the latest convert run.
+
+        Raises:
+            ProjectStateError: The project has not been converted.
+        """
+        draft = self._latest_convert(project)
+        files = [converted.model_copy(deep=True) for converted in draft.files]
+        return self._save_run(project, RunKind.HUMAN_REVIEW, draft.status, files, decisions=[])
+
+    def _latest_convert(self, project: Project) -> Run:
+        """Return the latest convert run that has generated Python.
+
+        Raises:
+            ProjectStateError: There is no convert run, or it has no Python.
+        """
+        convert_runs = [run for run in project.runs if run.kind == RunKind.CONVERT]
+        if not convert_runs:
+            raise ProjectStateError("Convert the project before reviewing its Python.")
+        latest = convert_runs[-1]
+        if not latest.files:
+            raise ProjectStateError("The last convert run has no generated Python.")
+        return latest
+
+    def _python_to_verify(self, project: Project) -> Run:
+        """Return the Python verify should run.
+
+        A human review saved after the latest convert run wins. Restore is one
+        of those runs, so it sends verify back to the rule-based draft.
+
+        Raises:
+            ProjectStateError: The project has not been converted.
+        """
         convert_runs = [run for run in project.runs if run.kind == RunKind.CONVERT]
         if not convert_runs:
             raise ProjectStateError("Convert the project before requesting verification.")
-
         latest = convert_runs[-1]
         if not latest.files:
             raise ProjectStateError("The last convert run has no generated Python to verify.")
+        index = project.runs.index(latest)
+        reviewed = [
+            run
+            for run in project.runs[index + 1 :]
+            if run.kind == RunKind.HUMAN_REVIEW and run.files
+        ]
+        return reviewed[-1] if reviewed else latest
 
-        status, checks = verify_project(self.runner, project, latest.files)
-        return self._save_run(project, RunKind.VERIFY, status, checks=checks)
+    def _ai_review_after(self, project: Project, draft: Run) -> Run:
+        """Return the latest AI review saved after ``draft``.
+
+        Raises:
+            ProjectStateError: No AI review follows the convert run.
+        """
+        index = project.runs.index(draft)
+        reviews = [
+            run
+            for run in project.runs[index + 1 :]
+            if run.kind == RunKind.AI_REVIEW and run.reviews
+        ]
+        if not reviews:
+            raise ProjectStateError(
+                "Review the project before approving or declining a suggestion."
+            )
+        return reviews[-1]
 
     def ai_review(self, project: Project, choice: ModelChoice | None = None) -> AIReviewOutcome:
         """Compare each converted program with its Python draft.
@@ -778,6 +895,7 @@ class ProjectService:
         unresolved: list[UnresolvedDependency] | None = None,
         programs: list[ProgramSummary] | None = None,
         reviews: list[FileReview] | None = None,
+        decisions: list[ReviewDecision] | None = None,
     ) -> Run:
         """Record a step as the project's next run (IDs ``"1"``, ``"2"``, ...) and save.
 
@@ -796,7 +914,113 @@ class ProjectService:
                 unresolved=unresolved or [],
                 programs=programs or [],
                 reviews=reviews or [],
+                decisions=decisions or [],
             )
             project.runs.append(run)
             self.store.save(project)
         return run
+
+
+def _recorded_decisions(
+    reviews: list[FileReview], choices: list[ReviewDecision]
+) -> list[ReviewDecision]:
+    """Match each choice to one AI concern and copy that concern's suggestion.
+
+    Raises:
+        InvalidInputError: A choice is repeated, names an unknown file or
+            concern, or approves a concern that has no safe suggestion.
+    """
+    by_python = {review.python_name: review for review in reviews}
+    seen: set[tuple[str, tuple[int, ...]]] = set()
+    recorded: list[ReviewDecision] = []
+    for choice in choices:
+        key = (choice.python_name, tuple(sorted(choice.python_lines)))
+        if key in seen:
+            raise InvalidInputError("Each concern can be approved or declined once.")
+        review = by_python.get(choice.python_name)
+        if review is None:
+            raise InvalidInputError(f"No AI review for {choice.python_name}.")
+        concern = _matching_concern(review, choice.python_lines)
+        if concern is None:
+            raise InvalidInputError("That concern is not in the AI review.")
+        suggestion = (concern.suggestion or "").strip() or None
+        if choice.decision == ReviewAction.APPROVE and suggestion is None:
+            raise InvalidInputError("That concern has no safe replacement.")
+        seen.add(key)
+        recorded.append(
+            ReviewDecision(
+                python_name=choice.python_name,
+                python_lines=list(concern.python_lines),
+                decision=choice.decision,
+                suggestion=suggestion if choice.decision == ReviewAction.APPROVE else None,
+            )
+        )
+    return recorded
+
+
+def _matching_concern(review: FileReview, python_lines: list[int]) -> LineFinding | None:
+    """Return the concern whose Python lines match ``python_lines``."""
+    wanted = sorted(python_lines)
+    for concern in review.concerns:
+        if sorted(concern.python_lines) == wanted:
+            return concern
+    return None
+
+
+def _suggestion_left_unapproved(reviews: list[FileReview], recorded: list[ReviewDecision]) -> bool:
+    """Return whether a concern still has a suggestion the reviewer did not approve."""
+    approved = {
+        (decision.python_name, tuple(sorted(decision.python_lines)))
+        for decision in recorded
+        if decision.decision == ReviewAction.APPROVE
+    }
+    for review in reviews:
+        for concern in review.concerns:
+            if not (concern.suggestion or "").strip():
+                continue
+            key = (review.python_name, tuple(sorted(concern.python_lines)))
+            if key not in approved:
+                return True
+    return False
+
+
+def _apply_decisions(python_source: str, decisions: list[ReviewDecision]) -> str:
+    """Replace approved line ranges, starting at the bottom of the file.
+
+    Raises:
+        InvalidInputError: An approved range is empty, not contiguous, outside
+            the file, or overlaps another approved range.
+    """
+    approved = [decision for decision in decisions if decision.decision == ReviewAction.APPROVE]
+    spans = []
+    line_count = len(python_source.splitlines())
+    for decision in approved:
+        start, end = _line_span(decision.python_lines, line_count)
+        spans.append((start, end, decision.suggestion or ""))
+    spans.sort()
+    for previous, current in pairwise(spans):
+        if current[0] <= previous[1]:
+            raise InvalidInputError("Approved suggestions overlap.")
+    lines = python_source.splitlines()
+    for start, end, suggestion in reversed(spans):
+        lines[start - 1 : end] = suggestion.splitlines() or [""]
+    text = "\n".join(lines)
+    if python_source.endswith("\n"):
+        text += "\n"
+    return text
+
+
+def _line_span(python_lines: list[int], line_count: int) -> tuple[int, int]:
+    """Return the inclusive 1-based span of one contiguous line range.
+
+    Raises:
+        InvalidInputError: The lines are empty, have a gap, or fall outside the file.
+    """
+    if not python_lines:
+        raise InvalidInputError("Approve a suggestion only when it names Python lines.")
+    ordered = sorted(set(python_lines))
+    if ordered != list(range(ordered[0], ordered[-1] + 1)):
+        raise InvalidInputError("Approve a suggestion only when its Python lines are one range.")
+    if ordered[0] < 1 or ordered[-1] > line_count:
+        raise InvalidInputError("That suggestion's Python lines fall outside the file.")
+    return ordered[0], ordered[-1]

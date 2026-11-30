@@ -37,9 +37,11 @@ Try every route at <http://127.0.0.1:8000/docs>.
 | `POST /api/projects/{id}/describe` | none | What each program does and which data they share. Needs `LEGACYLIFT_GEMINI_API_KEY`. |
 | `POST /api/projects/{id}/convert` | none | Python for each program, saved as a run |
 | `POST /api/projects/{id}/verify` | none | Run each main program as COBOL and as Python in the runner and compare stdout: `verified` / `mismatch` / `not_verified` (runner off or unreachable) |
-| `POST /api/projects/{id}/ai-review` | none | Gemini compares each program with its Python. Needs `LEGACYLIFT_GEMINI_API_KEY`. Status is `clear` or `concerns` |
+| `POST /api/projects/{id}/ai-review` | none | Gemini compares each program with its Python. Needs `LEGACYLIFT_GEMINI_API_KEY`. Status is `clear` or `concerns`. A concern may include `suggestion` |
+| `POST /api/projects/{id}/review-decisions` | `{"decisions": [{"python_name": "PAY.py", "python_lines": [4], "decision": "approve"}]}` | Save approve or decline choices. The response run's `files` are the reviewed Python. The convert run is unchanged |
+| `POST /api/projects/{id}/review-decisions/restore` | none | Save the rule-based Python again, with an empty `decisions` list |
 | `GET /api/projects/{id}/runs` | none | All runs, oldest first, without their Python |
-| `GET /api/projects/{id}/runs/{run_id}` | none | One run; a convert run includes its Python |
+| `GET /api/projects/{id}/runs/{run_id}` | none | One run; a convert or human-review run includes its Python |
 | `GET /api/projects/{id}/runs/{run_id}/files/{name}` | none | One saved `.py` file (`Content-Disposition: attachment`) |
 | `GET /api/convert/{download_id}/files/{name}` | none | One batch `.py` file, until the API restarts |
 
@@ -145,6 +147,8 @@ Each entry in `files` has `equivalent`, `cobol_stdout`, `python_stdout`, `diff` 
 | `verified` | Every program matched (`passed: true`) |
 | `mismatch` | At least one differed, failed to compile, crashed, or hit a limit (`passed: false`) |
 | `not_verified` | Runner off (`LEGACYLIFT_ENABLE_RUNNER`) or unreachable (`passed: null`) |
+
+Verify uses the latest human-review Python when that run is newer than the convert run. Otherwise it uses the convert draft. `POST /api/projects/{id}/review-decisions/restore` writes the draft back as a human-review run, so the next verify runs the rule-based Python again.
 
 ### Login
 
