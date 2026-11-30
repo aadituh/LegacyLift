@@ -441,7 +441,7 @@ Numbers below are taken only from the program table in this file.
             "Regenerate: from `backend/`, run "
             "`uv run python scripts/evaluate_converter.py --write docs/evaluation.md`.",
             "",
-            "Optional CardDemo: place the six-file sets under `backend/tests/data/cardemo/` "
+            "Optional CardDemo: place the six-file sets under `backend/tests/data/cardemo/` " +
             "(see `docs/demo2-stress-test.md`) and pass `--cardemo`. That tree is gitignored.",
             "",
             slide,
