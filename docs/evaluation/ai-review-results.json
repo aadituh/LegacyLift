@@ -3151,7 +3151,492 @@
         ]
       },
       "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "BANKMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:45:23+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "Groq rate limit reached.",
+      "seconds": 0.19,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "BANKMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:45:25+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 4.32,
+      "prompt_tokens": 5559,
+      "completion_tokens": 1710,
+      "total_tokens": 7269,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              73,
+              74,
+              75,
+              76,
+              77
+            ],
+            "python_lines": [
+              36,
+              37,
+              38,
+              39,
+              40
+            ],
+            "detail": "The main program displays the banner, performs LOAD-ACCOUNTS, POST-TRANSACTIONS, PRINT-STATEMENT and then returns.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118,
+              119,
+              120
+            ],
+            "python_lines": [
+              70,
+              71,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79
+            ],
+            "detail": "POST-ONE-TRANSACTION finds the account, sets WS-RESULT to NA when not found, otherwise calls TXNPOST and moves transaction fields into the output line.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149
+            ],
+            "python_lines": [
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103
+            ],
+            "detail": "FIND-ACCOUNT loops through the account table and sets WS-FOUND to the index when the account IDs match.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168
+            ],
+            "python_lines": [
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118,
+              119,
+              120,
+              121
+            ],
+            "detail": "PRINT-STATEMENT displays the heading, loops over accounts, calls INTCALC, accumulates totals, moves fields into the statement line and displays it.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              102,
+              104,
+              105,
+              107,
+              109,
+              111,
+              113
+            ],
+            "python_lines": [
+              43,
+              44,
+              45,
+              46,
+              48,
+              49,
+              52
+            ],
+            "detail": "File handling for ACCOUNT-FILE is not implemented; the loop never reads actual data.",
+            "suggestion": "# TODO: implement file open and read logic for ACCOUNT-FILE\n        # e.g., with open('accounts.dat') as f:\n        #     for line in f:\n        #         ws_account_count = cobol_number(ws_account_count + 1, integers=2, decimals=0, signed=False)\n        #         ws_account[int(ws_account_count)-1]['acct_id'] = cobol_text(line[0:6], 6)\n        #         ... (populate other fields) \n        # ws_end_of_file = cobol_text('Y', 1)"
+          },
+          {
+            "cobol_lines": [
+              118,
+              120,
+              121,
+              123,
+              125,
+              127
+            ],
+            "python_lines": [
+              57,
+              58,
+              60,
+              61,
+              63,
+              65
+            ],
+            "detail": "File handling for TXN-FILE is missing; the loop never reads actual transaction records.",
+            "suggestion": "# TODO: implement file open and read logic for TXN-FILE\n        # e.g., with open('transactions.dat') as f:\n        #     for line in f:\n        #         ws_end_of_file = cobol_text('N', 1)\n        #         ws_transaction['txn_acct_id'] = cobol_text(line[0:6], 6)\n        #         ws_transaction['txn_type'] = cobol_text(line[6], 1)\n        #         ws_transaction['txn_amount'] = cobol_number(parse_amount(line[7:]), integers=7, decimals=2, signed=False)\n        #         post_one_transaction()\n        # ws_end_of_file = cobol_text('Y', 1)"
+          },
+          {
+            "cobol_lines": [
+              73
+            ],
+            "python_lines": [
+              26
+            ],
+            "detail": "TL-AMOUNT field formatting is not represented; TL-AMOUNT is missing from ws_txn_line.",
+            "suggestion": "ws_txn_line[\"tl_amount\"] = cobol_number(ws_transaction[\"txn_amount\"], integers=7, decimals=2, signed=False)"
+          },
+          {
+            "cobol_lines": [
+              87,
+              88
+            ],
+            "python_lines": [
+              29,
+              30
+            ],
+            "detail": "SL-BALANCE and SL-INTEREST fields are omitted from ws_statement_line.",
+            "suggestion": "ws_statement_line[\"sl_balance\"] = cobol_number(ws_account[int(ws_idx)-1][\"acct_balance\"], integers=9, decimals=2, signed=True)\n        ws_statement_line[\"sl_interest\"] = cobol_number(ws_interest, integers=7, decimals=2, signed=True)"
+          },
+          {
+            "cobol_lines": [
+              90,
+              91
+            ],
+            "python_lines": [
+              31,
+              32
+            ],
+            "detail": "WS-MONEY and WS-COUNT-OUT variables are not defined; totals and counts are never displayed.",
+            "suggestion": "ws_money = cobol_number(0, integers=13, decimals=2, signed=True)  # enough digits for the picture\n        ws_count_out = cobol_number(0, integers=3, decimals=0, signed=False)"
+          },
+          {
+            "cobol_lines": [
+              144
+            ],
+            "python_lines": [
+              79
+            ],
+            "detail": "TL-AMOUNT is never moved from TXN-AMOUNT; the transaction amount is not stored in the output line.",
+            "suggestion": "ws_txn_line[\"tl_amount\"] = cobol_number(ws_transaction[\"txn_amount\"], integers=7, decimals=2, signed=False)"
+          },
+          {
+            "cobol_lines": [
+              162
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "The transaction line is never displayed.",
+            "suggestion": "print(ws_txn_line)"
+          },
+          {
+            "cobol_lines": [
+              187,
+              188,
+              189
+            ],
+            "python_lines": [
+              117,
+              118,
+              119
+            ],
+            "detail": "Statement line fields for balance, interest and the display of the line are missing.",
+            "suggestion": "ws_statement_line[\"sl_balance\"] = cobol_number(ws_account[int(ws_idx)-1][\"acct_balance\"], integers=9, decimals=2, signed=True)\n        ws_statement_line[\"sl_interest\"] = cobol_number(ws_interest, integers=7, decimals=2, signed=True)\n        print(ws_statement_line)"
+          },
+          {
+            "cobol_lines": [
+              191,
+              192,
+              193,
+              194
+            ],
+            "python_lines": [
+              121,
+              122,
+              123,
+              124
+            ],
+            "detail": "Totals are never moved to WS-MONEY and displayed.",
+            "suggestion": "ws_money = cobol_number(ws_total_balance, integers=13, decimals=2, signed=True)\n        print('TOTAL BALANCE:  ', ws_money)\n        ws_money = cobol_number(ws_total_interest, integers=13, decimals=2, signed=True)\n        print('TOTAL INTEREST: ', ws_money)"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 2,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nTraceback (most recent call last):\n  File \"/tmp/legacylift-run-enfe1p2_/run/BANKMAIN.py\", line 129, in <module>\n    main()\n  File \"/tmp/legacylift-run-enfe1p2_/run/BANKMA..."
+        },
+        {
+          "concern": 3,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-w15ttcuj/run/BANKMAIN.py\", line 30\n    ws_statement_line[\"sl_interest\"] = cobol_number(ws_interest, integers=7, decimals=2, signed=True)\nIndenta..."
+        },
+        {
+          "concern": 4,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-tuvr8_36/run/BANKMAIN.py\", line 32\n    ws_count_out = cobol_number(0, integers=3, decimals=0, signed=False)\nIndentationError: unexpected indent"
+        },
+        {
+          "concern": 5,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 16,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 6,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 17,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 7,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-nifqgb_z/run/BANKMAIN.py\", line 118\n    ws_statement_line[\"sl_interest\"] = cobol_number(ws_interest, integers=7, decimals=2, signed=True)\nIndent..."
+        },
+        {
+          "concern": 8,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-rrvabjdq/run/BANKMAIN.py\", line 122\n    print('TOTAL BALANCE:  ', ws_money)\nIndentationError: unexpected indent"
+        },
+        {
+          "concern": -1,
+          "applied": 7,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nFile \"/tmp/legacylift-run-7hcaqzw2/run/BANKMAIN.py\", line 30\n    ws_statement_line[\"sl_interest\"] = cobol_number(ws_interest, integers=7, decimals=2, signed=True)\nIndenta..."
+        }
+      ]
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "SHOPMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:45:33+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.47,
+      "prompt_tokens": 1203,
+      "completion_tokens": 347,
+      "total_tokens": 1550,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              38
+            ],
+            "python_lines": [
+              20
+            ],
+            "detail": "Both display the loading inventory message.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              41
+            ],
+            "python_lines": [
+              24
+            ],
+            "detail": "Both display the in stock status along with the label.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              37,
+              38
+            ],
+            "python_lines": [
+              18,
+              19,
+              20
+            ],
+            "detail": "COBOL LOAD-INVENTORY paragraph is a no-op besides the display statement, but the Python implementation defines a separate function structure that diverges from plain paragraph fall-through.",
+            "suggestion": "def load_inventory():\n        nonlocal ws_item_count, ws_order_qty, ws_in_stock, ws_item\n        print('Loading inventory', sep='')"
+          },
+          {
+            "cobol_lines": [
+              5
+            ],
+            "python_lines": [],
+            "detail": "COBOL section mentions loading inventory.dat into a table, but the Python code contains no file reading logic for inventory.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              6
+            ],
+            "python_lines": [],
+            "detail": "COBOL section mentions reading orders.dat, but the Python code lacks file reading logic for orders.",
+            "suggestion": null
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 2,
+          "error": "The outputs differ."
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "SHOPMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:45:51+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "Groq rate limit reached.",
+      "seconds": 0.18,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "SHOPMAIN.cbl",
+      "run": 3,
+      "started": "2026-11-30T23:45:53+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 0.47,
+      "prompt_tokens": 1130,
+      "completion_tokens": 41,
+      "total_tokens": 1171,
+      "attempts": null,
+      "findings": {
+        "matches": [],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-lightning-20260807:free",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:47:28+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "The provider returned HTTP 429: Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_l...",
+      "seconds": 0.16,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
     }
   ],
-  "sessions": []
+  "sessions": [
+    "2026-11-30T23:42:09+00:00",
+    "2026-11-30T23:47:28+00:00"
+  ]
 }
