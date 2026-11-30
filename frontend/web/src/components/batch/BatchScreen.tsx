@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRightLeft, Sparkles, Info } from "lucide-react";
 import { useBatchConversion } from "@/hooks/useBatchConversion";
@@ -10,11 +11,29 @@ import { ProgressStatus } from "@/components/layout/ProgressStatus";
 import { FileTabs } from "@/components/convert/FileTabs";
 import { CodePanel } from "@/components/convert/CodePanel";
 import { ConversionProgress } from "@/components/convert/ConversionProgress";
+import { ReviewNotes } from "@/components/convert/ReviewNotes";
 import { DownloadList } from "@/components/export/DownloadList";
+import { pythonTodoLine } from "@/lib/review-notes";
 export function BatchScreen() {
   const b = useBatchConversion(),
     current = b.batchResults[b.batchIndex];
   const busy = Boolean(b.busy);
+  const [focusLine, setFocusLine] = useState<{
+    line: number;
+    pythonLine: number | null;
+    tick: number;
+    index: number;
+  } | null>(null);
+  const batchFile = b.batchFiles[b.batchIndex];
+  const batchSource =
+    batchFile && b.batchSources[b.batchIndex] !== undefined
+      ? {
+          id: `batch-${b.batchIndex}`,
+          name: batchFile.name,
+          kind: "program" as const,
+          content: b.batchSources[b.batchIndex],
+        }
+      : undefined;
   return (
     <>
       <PageHeader
@@ -75,6 +94,7 @@ export function BatchScreen() {
         )}
         <div className="convert-file-main">
           <CodePanel
+            sourceName={batchFile?.name}
             cobol={b.batchSources[b.batchIndex]}
             python={current?.python}
             pythonName={current?.python_name}
@@ -84,20 +104,32 @@ export function BatchScreen() {
               current.python !== b.batchOriginal[current.python_name],
             )}
             onEditPython={b.editPython}
+            onRevertPython={b.revertPython}
+            focusLine={focusLine?.index === b.batchIndex ? focusLine : null}
+            pythonFocusLine={
+              focusLine?.index === b.batchIndex && focusLine.pythonLine
+                ? { line: focusLine.pythonLine, tick: focusLine.tick }
+                : null
+            }
             emptyCobolText="Choose COBOL files or load a sample."
           />
           {current?.notes.length ? (
-            <Card title="Lines to review">
-              <ul
-                className="review-notes"
-                tabIndex={0}
-                aria-label="Lines to review"
-              >
-                {current.notes.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ul>
-            </Card>
+            <ReviewNotes
+              notes={current.notes}
+              source={batchSource}
+              files={batchSource ? [batchSource] : []}
+              onJumpLine={(line, converterLine) => {
+                setFocusLine((prev) => ({
+                  line,
+                  pythonLine:
+                    converterLine && current.python
+                      ? pythonTodoLine(current.python, converterLine)
+                      : null,
+                  tick: (prev?.tick ?? 0) + 1,
+                  index: b.batchIndex,
+                }));
+              }}
+            />
           ) : null}
           <DownloadList
             files={b.batchResults}
