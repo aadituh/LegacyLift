@@ -239,6 +239,7 @@ class LineFinding(BaseModel):
     cobol_lines: list[int] = Field(default_factory=list)
     python_lines: list[int] = Field(default_factory=list)
     detail: str
+    suggestion: str | None = None
 
 
 class FileReview(BaseModel):
