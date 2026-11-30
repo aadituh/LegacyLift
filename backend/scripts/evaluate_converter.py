@@ -477,8 +477,8 @@ def render_slide(rows: list[Row]) -> str:
     lines.extend(
         [
             "",
-            "**Rules enough:** zero review notes on supported verbs/fields. "
-            "**AI needed:** notes remain (edited PIC, MOVE/DISPLAY of edits, file I/O, COMP-3/COPY). "
+            "**Rules enough:** zero review notes on supported verbs/fields. ",
+            "**AI needed:** notes remain (edited PIC, MOVE/DISPLAY of edits, file I/O, COMP-3/COPY). ",
             "**Human still needed:** accept AI edits and sign off verify.",
             "",
         ]
