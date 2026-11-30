@@ -94,6 +94,7 @@ export function ProjectReview({
         review={c.review}
         isReviewing={c.busy === "reviewing"}
         fileName={source?.name}
+        draftPython={c.originalPython}
         decisions={c.decisions}
         disabled={!c.ready || Boolean(c.busy)}
         onDecide={c.decideSuggestion}

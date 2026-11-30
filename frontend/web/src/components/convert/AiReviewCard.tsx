@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Spinner";
 import { formatLineList } from "@/lib/format";
 import { sameLines } from "@/lib/saved-python";
+import { SuggestionBlocks } from "./SuggestionBlocks";
 export function AiReviewCard({
   review,
   isReviewing,
   fileName,
+  draftPython = {},
   decisions = [],
   disabled = false,
   onDecide,
@@ -18,6 +20,7 @@ export function AiReviewCard({
   review: AIReviewResponse | null;
   isReviewing: boolean;
   fileName?: string;
+  draftPython?: Record<string, string>;
   decisions?: ReviewDecision[];
   disabled?: boolean;
   onDecide?: (
@@ -105,9 +108,11 @@ export function AiReviewCard({
                           </p>
                           {f.suggestion ? (
                             <>
-                              <pre className="suggestion-code">
-                                {f.suggestion}
-                              </pre>
+                              <SuggestionBlocks
+                                draft={draftPython[file.python_name] ?? ""}
+                                lines={f.python_lines}
+                                suggestion={f.suggestion}
+                              />
                               <div className="suggestion-actions">
                                 <Button
                                   size="sm"

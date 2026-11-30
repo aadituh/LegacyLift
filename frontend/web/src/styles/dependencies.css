@@ -362,6 +362,9 @@
   background: var(--surface);
   border-radius: 6px;
 }
+.suggestion-replaced {
+  border: 1px dashed #bdcbd7;
+}
 .suggestion-actions {
   display: flex;
   flex-wrap: wrap;
