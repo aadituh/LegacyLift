@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { ChevronRight, LogOut, RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useWorkspace } from "@/hooks/useWorkspace";
+import { savedPython } from "@/lib/saved-python";
 import { useBackendStatus } from "@/hooks/useBackendStatus";
 import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/brand/Logo";
@@ -13,7 +14,13 @@ export function AppHeader() {
   const { state } = useWorkspace();
   const edited =
     state.results.some(
-      (file) => file.python !== state.originalPython[file.python_name],
+      (file) =>
+        file.python !==
+        savedPython(
+          state.acceptedPython,
+          state.originalPython,
+          file.python_name,
+        ),
     ) ||
     state.batchResults.some(
       (file) => file.python !== state.batchOriginal[file.python_name],
