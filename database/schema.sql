@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS converted_files (
     FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
 );
 
+-- AI review findings: one row per reviewed program in an ai_review run.
+-- matches and concerns are JSON arrays of LineFinding.
+CREATE TABLE IF NOT EXISTS file_reviews (
+    project_id text NOT NULL,
+    run_id text NOT NULL,
+    position integer NOT NULL,
+    source_name text NOT NULL,
+    python_name text NOT NULL,
+    matches jsonb NOT NULL,
+    concerns jsonb NOT NULL,
+    PRIMARY KEY (project_id, run_id, position),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS project_id_counter (
     singleton boolean PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     last_number integer NOT NULL

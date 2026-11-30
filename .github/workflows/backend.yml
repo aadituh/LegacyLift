@@ -17,6 +17,21 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Throwaway Postgres for tests/test_neon_postgres.py. Each test creates and drops its own database.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: legacylift
+          POSTGRES_PASSWORD: legacylift
+          POSTGRES_DB: legacylift
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U legacylift"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
 
     steps:
       - name: Check out repository
@@ -38,3 +53,5 @@ jobs:
 
       - name: Test
         run: uv run --frozen pytest
+        env:
+          LEGACYLIFT_TEST_DATABASE_URL: postgresql://legacylift:legacylift@127.0.0.1:5432/legacylift

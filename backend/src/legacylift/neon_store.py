@@ -1,7 +1,8 @@
 """Save projects in Neon Postgres.
 
 Used when ``DATABASE_URL`` is set. The tables match ``models.py``: a project,
-its source files, and its runs (including generated Python). ``ProjectService``
+its source files, and its runs (including generated Python and AI review
+findings). ``ProjectService``
 calls the same methods as ``ProjectStore``.
 """
 
@@ -21,6 +22,7 @@ from legacylift.errors import ConflictError
 from legacylift.models import (
     ConvertedProjectFile,
     FileKind,
+    FileReview,
     Project,
     Run,
     RunKind,
@@ -82,6 +84,24 @@ def _notes(value: object) -> list[str]:
     return []
 
 
+def review_columns(review: FileReview) -> dict[str, Any]:
+    """Return the ``file_reviews`` columns for one program's AI findings.
+
+    Args:
+        review: One program's findings from an AI review run.
+
+    Returns:
+        ``source_name``, ``python_name``, and ``matches``/``concerns`` as JSON-ready lists.
+
+    Example:
+        >>> review = FileReview(source_name="PAY.cbl", python_name="PAY.py")
+        >>> review_columns(review)["concerns"]
+        []
+    """
+    columns = review.model_dump(mode="json")
+    return {key: columns[key] for key in ("source_name", "python_name", "matches", "concerns")}
+
+
 def connection_string(database_url: str) -> str:
     """Turn a Neon or SQLAlchemy URL into a psycopg connection string.
 
@@ -104,6 +124,7 @@ def project_from_parts(
     file_rows: list[dict[str, Any]],
     run_rows: list[dict[str, Any]],
     converted_rows: list[dict[str, Any]],
+    review_rows: list[dict[str, Any]],
 ) -> Project:
     """Build a ``Project`` from the rows stored for it.
 
@@ -112,10 +133,18 @@ def project_from_parts(
         file_rows: Its ``source_files`` rows, in upload order.
         run_rows: Its ``runs`` rows, oldest first.
         converted_rows: Generated files for those runs, in file order.
+        review_rows: ``file_reviews`` rows for those runs, in program order.
 
     Returns:
         The project those rows describe.
     """
+    reviews_by_run: dict[str, list[FileReview]] = {}
+    for row in review_rows:
+        reviews_by_run.setdefault(str(row["run_id"]), []).append(
+            FileReview.model_validate(
+                {key: row[key] for key in ("source_name", "python_name", "matches", "concerns")}
+            )
+        )
     files_by_run: dict[str, list[ConvertedProjectFile]] = {}
     for row in converted_rows:
         run_id = str(row["run_id"])
@@ -153,6 +182,7 @@ def project_from_parts(
                 status=RunStatus(str(row["status"])),
                 created_at=_datetime(row["created_at"]),
                 files=files_by_run.get(str(row["id"]), []),
+                reviews=reviews_by_run.get(str(row["id"]), []),
             )
             for row in run_rows
         ],
@@ -473,7 +503,16 @@ class NeonProjectStore:
             """,
             (project_id,),
         ).fetchall()
-        return project_from_parts(project_row, file_rows, run_rows, converted_rows)
+        review_rows = connection.execute(
+            """
+            SELECT run_id, source_name, python_name, matches, concerns
+            FROM file_reviews
+            WHERE project_id = %s
+            ORDER BY run_id, position
+            """,
+            (project_id,),
+        ).fetchall()
+        return project_from_parts(project_row, file_rows, run_rows, converted_rows, review_rows)
 
     def _replace_children(self, connection: ProjectConnection, project: Project) -> None:
         """Replace a project's files and runs with what it holds now."""
@@ -522,6 +561,26 @@ class NeonProjectStore:
                         generated.python,
                         Json(generated.notes),
                         generated.status.value,
+                    ),
+                )
+            for review_position, review in enumerate(run.reviews):
+                columns = review_columns(review)
+                connection.execute(
+                    """
+                    INSERT INTO file_reviews (
+                        project_id, run_id, position, source_name, python_name,
+                        matches, concerns
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        project.id,
+                        run.id,
+                        review_position,
+                        columns["source_name"],
+                        columns["python_name"],
+                        Json(columns["matches"]),
+                        Json(columns["concerns"]),
                     ),
                 )
 

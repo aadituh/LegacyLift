@@ -73,7 +73,7 @@ Environment variables, or `backend/.env` (copy [`.env.example`](.env.example)). 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LEGACYLIFT_CORS_ORIGINS` | none | Extra frontend origins, comma-separated. Local Vite and `https://aadituh.github.io` are always allowed. |
-| `DATABASE_URL` | none | Neon PostgreSQL connection string. When set, projects, files, and runs are stored in the database, and [`database/schema.sql`](../database/schema.sql) (repo root) is applied at startup. |
+| `DATABASE_URL` | none | Neon PostgreSQL connection string. When set, projects, files, runs, and AI review findings are stored in the database, and [`database/schema.sql`](../database/schema.sql) (repo root) is applied at startup. |
 | `LEGACYLIFT_DATA_DIR` | `data/projects` | Used when `DATABASE_URL` is unset: projects are saved as `<id>.json` (plus `last_id.txt`, the ID counter), relative to where uvicorn starts. Git ignores `backend/data/`. Render resets it on redeploy. |
 | `LEGACYLIFT_MAX_PROJECTS` | `100` | Projects kept; the oldest is deleted first. |
 | `LEGACYLIFT_MAX_REQUEST_BYTES` | `24000000` | Largest request body. |
@@ -185,6 +185,8 @@ docker compose run --rm --no-deps -v ./backend:/backend runner python /backend/s
 ```
 
 Tests are in [`tests/`](tests/); pytest also runs the examples in docstrings. The Gemini call is mocked in tests.
+
+`tests/test_neon_postgres.py` runs against a real PostgreSQL when `LEGACYLIFT_TEST_DATABASE_URL` is set (CI sets it); otherwise it is skipped. Each test creates and drops its own database, so the role needs `CREATEDB`. Example: `LEGACYLIFT_TEST_DATABASE_URL=postgresql://legacylift:legacylift@127.0.0.1:5432/legacylift uv run --frozen pytest`.
 
 ## Where new work goes
 
