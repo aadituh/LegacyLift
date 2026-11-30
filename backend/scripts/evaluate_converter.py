@@ -418,7 +418,7 @@ Numbers below are taken only from the program table in this file.
             f"Generated {when} by `backend/scripts/evaluate_converter.py` for "
             "[issue #197](https://github.com/aadituh/LegacyLift/issues/197).",
             "",
-            "Measured convert + verify results from the **current** rule-based converter. "
+            "Measured convert + verify results from the **current** rule-based converter. " +
             '"No AI" means the convert step produced **zero** review notes.',
             "",
             totals_line,
