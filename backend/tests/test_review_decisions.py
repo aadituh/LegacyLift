@@ -179,6 +179,19 @@ def test_approve_rejects_a_line_outside_the_file(tmp_path):
     assert [run.kind for run in project.runs] == [RunKind.CONVERT, RunKind.AI_REVIEW]
 
 
+def test_sequential_decide_keeps_prior_approvals_when_a_call_omits_them(tmp_path):
+    from legacylift.storage import ProjectStore
+
+    service = ProjectService(ProjectStore(tmp_path, max_projects=10))
+    project, _original = _seed(service)
+    service.decide(project, [_choice("hello.py", [2], ReviewAction.APPROVE)])
+    run = service.decide(project, [_choice("hello.py", [3], ReviewAction.APPROVE)])
+    assert run.files[0].python == "print(1)\nprint(fee)\nprint(skip)\n"
+    assert len(run.decisions) == 2
+    assert run.decisions[0].decision == ReviewAction.APPROVE
+    assert run.decisions[1].decision == ReviewAction.APPROVE
+
+
 def test_restore_puts_the_draft_back(tmp_path):
     from legacylift.storage import ProjectStore
 

@@ -643,7 +643,9 @@ class ProjectService:
         """
         draft = self._latest_convert(project)
         review_run = self._ai_review_after(project, draft)
-        recorded = _recorded_decisions(review_run.reviews, choices)
+        prior = self._prior_human_review_decisions(project, draft)
+        combined = _merge_review_choices(review_run.reviews, prior, choices)
+        recorded = _recorded_decisions(review_run.reviews, combined)
         files = [
             converted.model_copy(
                 update={
@@ -718,6 +720,18 @@ class ProjectService:
             if run.kind == RunKind.HUMAN_REVIEW and run.files
         ]
         return reviewed[-1] if reviewed else latest
+
+    def _prior_human_review_decisions(
+        self, project: Project, draft: Run
+    ) -> list[ReviewDecision]:
+        """Return decisions from the latest human review saved after ``draft``."""
+        index = project.runs.index(draft)
+        reviews = [
+            run
+            for run in project.runs[index + 1 :]
+            if run.kind == RunKind.HUMAN_REVIEW
+        ]
+        return list(reviews[-1].decisions) if reviews else []
 
     def _ai_review_after(self, project: Project, draft: Run) -> Run:
         """Return the latest AI review saved after ``draft``.
@@ -960,11 +974,46 @@ def _recorded_decisions(
 
 def _matching_concern(review: FileReview, python_lines: list[int]) -> LineFinding | None:
     """Return the concern whose Python lines match ``python_lines``."""
+    if not python_lines:
+        return None
     wanted = sorted(python_lines)
     for concern in review.concerns:
         if sorted(concern.python_lines) == wanted:
             return concern
+    for concern in review.concerns:
+        span = sorted(concern.python_lines)
+        if span and all(line in span for line in wanted):
+            return concern
     return None
+
+
+def _merge_review_choices(
+    reviews: list[FileReview],
+    prior: list[ReviewDecision],
+    incoming: list[ReviewDecision],
+) -> list[ReviewDecision]:
+    """Overlay new choices on prior ones, keyed by the matching AI concern."""
+    by_python = {review.python_name: review for review in reviews}
+    merged: dict[tuple[str, tuple[int, ...]], ReviewDecision] = {}
+    for decision in prior:
+        review = by_python.get(decision.python_name)
+        if review is None:
+            continue
+        concern = _matching_concern(review, decision.python_lines)
+        if concern is None:
+            continue
+        key = (decision.python_name, tuple(sorted(concern.python_lines)))
+        merged[key] = decision
+    for choice in incoming:
+        review = by_python.get(choice.python_name)
+        if review is None:
+            continue
+        concern = _matching_concern(review, choice.python_lines)
+        if concern is None:
+            continue
+        key = (choice.python_name, tuple(sorted(concern.python_lines)))
+        merged[key] = choice
+    return list(merged.values())
 
 
 def _suggestion_left_unapproved(reviews: list[FileReview], recorded: list[ReviewDecision]) -> bool:
