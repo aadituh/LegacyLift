@@ -72,6 +72,30 @@ def test_parse_findings_accepts_a_wrapped_review_and_string_items():
     parsed = _parse_findings(text)
     assert parsed.concerns[0].detail == "The interest math is missing."
     assert parsed.concerns[0].cobol_lines == []
+    assert parsed.concerns[0].suggestion is None
+
+
+def test_parse_findings_keeps_a_suggestion_and_leaves_one_off():
+    text = (
+        '{"matches":[],"concerns":['
+        '{"cobol_lines":[11],"python_lines":[4],"detail":"Add the fee.",'
+        '"suggestion":" total += fee "},'
+        '{"cobol_lines":[12],"python_lines":[5],"detail":"No safe fix."},'
+        '{"cobol_lines":[13],"python_lines":[6],"detail":"Blank replacement.",'
+        '"replacement":"   "}'
+        "]}"
+    )
+    parsed = _parse_findings(text)
+    with_fix, without_fix, blank = parsed.concerns
+    assert (with_fix.cobol_lines, with_fix.python_lines, with_fix.detail) == (
+        [11],
+        [4],
+        "Add the fee.",
+    )
+    assert with_fix.suggestion == "total += fee"
+    assert without_fix.detail == "No safe fix."
+    assert without_fix.suggestion is None
+    assert blank.suggestion is None
 
 
 def test_parse_findings_drops_non_numeric_line_labels():
@@ -155,10 +179,20 @@ def test_sample_program_route_returns_matches_concerns_and_lines(tmp_path, monke
         "BANKMAIN.py",
     )
     assert file_review["matches"] == [
-        {"cobol_lines": [28], "python_lines": [12], "detail": "DISPLAY maps to print."}
+        {
+            "cobol_lines": [28],
+            "python_lines": [12],
+            "detail": "DISPLAY maps to print.",
+            "suggestion": None,
+        }
     ]
     assert file_review["concerns"] == [
-        {"cobol_lines": [36], "python_lines": [20], "detail": "Check the amount due."}
+        {
+            "cobol_lines": [36],
+            "python_lines": [20],
+            "detail": "Check the amount due.",
+            "suggestion": None,
+        }
     ]
     saved = client.get(f"{project}/runs/{body['run_id']}").json()
     assert saved["kind"] == "ai_review"

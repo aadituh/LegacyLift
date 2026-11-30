@@ -278,9 +278,19 @@ def _finding_items(value: object) -> list[dict[str, object]]:
                 "cobol_lines": _line_numbers(data.get("cobol_lines", data.get("cobol_line"))),
                 "python_lines": _line_numbers(data.get("python_lines", data.get("python_line"))),
                 "detail": detail.strip(),
+                "suggestion": _suggestion_text(data),
             }
         )
     return items
+
+
+def _suggestion_text(data: dict[str, object]) -> str | None:
+    """Return a stripped replacement, or None when the model gave none."""
+    value = data.get("suggestion", data.get("replacement"))
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
 
 
 def _line_numbers(value: object) -> list[int]:
