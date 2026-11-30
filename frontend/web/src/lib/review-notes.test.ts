@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupReviewNotes, pythonTodoLine } from "./review-notes";
+import { groupReviewNotes, pythonTodoLine, suggestionForNote } from "./review-notes";
 describe("source review guidance", () => {
   it("groups formatting and file handling without dropping unknown statements", () => {
     const notes = [
@@ -35,6 +35,26 @@ describe("source review guidance", () => {
     expect(pythonTodoLine(python, 12)).toBe(2);
     expect(pythonTodoLine(python, 120)).toBe(4);
     expect(pythonTodoLine(python, 13)).toBeNull();
+  });
+  it("attaches an AI suggestion by COBOL line or by the Python TODO line", () => {
+    const python = "    # TODO: COBOL line 12: OPEN INPUT ACCOUNT-FILE";
+    const findings = [
+      {
+        cobol_lines: [12],
+        python_lines: [2],
+        suggestion: "accounts = open_input()",
+      },
+      { cobol_lines: [40], python_lines: [9], suggestion: "   " },
+    ];
+    expect(suggestionForNote(12, python, findings)?.suggestion).toBe(
+      "accounts = open_input()",
+    );
+    expect(suggestionForNote(40, python, findings)).toBeUndefined();
+    expect(
+      suggestionForNote(12, python, [
+        { cobol_lines: [], python_lines: [1], suggestion: "open_input()" },
+      ])?.suggestion,
+    ).toBe("open_input()");
   });
   it("does not infer a source location from numbers inside a diagnostic", () => {
     expect(

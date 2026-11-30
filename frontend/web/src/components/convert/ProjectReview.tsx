@@ -46,6 +46,20 @@ export function ProjectReview({
               notes={current.notes}
               source={source}
               files={files}
+              python={
+                c.originalPython[current.python_name] ?? current.python
+              }
+              pythonName={current.python_name}
+              findings={
+                c.review?.files.find(
+                  (file) =>
+                    file.python_name === current.python_name ||
+                    file.source_name === source?.name,
+                )?.concerns
+              }
+              decisions={c.decisions}
+              disabled={!c.ready || Boolean(c.busy)}
+              onDecide={c.decideSuggestion}
               onJumpLine={onJumpLine}
             />
           </section>

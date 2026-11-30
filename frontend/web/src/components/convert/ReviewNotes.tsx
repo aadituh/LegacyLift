@@ -1,11 +1,12 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import type { SourceFile } from "@/types/api";
+import type { LineFinding, ReviewDecision, SourceFile } from "@/types/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TextPreview } from "@/components/ui/TextPreview";
-import { groupReviewNotes } from "@/lib/review-notes";
+import { groupReviewNotes, suggestionForNote } from "@/lib/review-notes";
+import { sameLines } from "@/lib/saved-python";
 import {
   buildSourceLocations,
   type SourceLocation,
@@ -15,11 +16,27 @@ export function ReviewNotes({
   source,
   files,
   onJumpLine,
+  python = "",
+  findings = [],
+  pythonName = "",
+  decisions = [],
+  disabled = false,
+  onDecide,
 }: {
   notes: string[];
   source?: SourceFile;
   files: SourceFile[];
   onJumpLine: (line: number, converterLine?: number | null) => void;
+  python?: string;
+  findings?: LineFinding[];
+  pythonName?: string;
+  decisions?: ReviewDecision[];
+  disabled?: boolean;
+  onDecide?: (
+    pythonName: string,
+    lines: number[],
+    decision: ReviewDecision["decision"],
+  ) => void;
 }) {
   const locate = useMemo(
     () => (source ? buildSourceLocations(source, files) : () => null),
@@ -68,11 +85,15 @@ export function ReviewNotes({
               expanded copybooks; source links take you to the original file.
             </p>
             <div className="review-groups">
-              {groups.map((group) => (
+              {groups.map((group) => {
+                const suggested = group.notes.some((note) =>
+                  suggestionForNote(note.line, python, findings),
+                );
+                return (
                 <details
                   key={group.title}
                   className="review-group"
-                  open={Boolean(openGroups[group.title])}
+                  open={openGroups[group.title] ?? suggested}
                   onToggle={(event) => {
                     const isOpen = event.currentTarget.open;
                     setOpenGroups((prev) => ({
@@ -89,6 +110,21 @@ export function ReviewNotes({
                   <ul>
                     {group.notes.map((note, i) => {
                       const location = locate(note.text);
+                      const finding = suggestionForNote(
+                        note.line,
+                        python,
+                        findings,
+                      );
+                      const choice = finding
+                        ? decisions.find(
+                            (item) =>
+                              item.python_name === pythonName &&
+                              sameLines(
+                                item.python_lines,
+                                finding.python_lines,
+                              ),
+                          )
+                        : undefined;
                       return (
                         <li key={i}>
                           <div className="review-note-main">
@@ -123,12 +159,67 @@ export function ReviewNotes({
                               original location is unavailable.
                             </span>
                           )}
+                          {finding?.suggestion && (
+                            <div className="review-note-suggestion">
+                              <p className="hint">AI suggestion</p>
+                              <pre className="suggestion-code">
+                                {finding.suggestion}
+                              </pre>
+                              {onDecide && (
+                                <div className="suggestion-actions">
+                                  <Button
+                                    size="sm"
+                                    variant={
+                                      choice?.decision === "approve"
+                                        ? "primary"
+                                        : "secondary"
+                                    }
+                                    disabled={disabled}
+                                    aria-pressed={
+                                      choice?.decision === "approve"
+                                    }
+                                    onClick={() =>
+                                      onDecide(
+                                        pythonName,
+                                        finding.python_lines ?? [],
+                                        "approve",
+                                      )
+                                    }
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant={
+                                      choice?.decision === "decline"
+                                        ? "primary"
+                                        : "secondary"
+                                    }
+                                    disabled={disabled}
+                                    aria-pressed={
+                                      choice?.decision === "decline"
+                                    }
+                                    onClick={() =>
+                                      onDecide(
+                                        pythonName,
+                                        finding.python_lines ?? [],
+                                        "decline",
+                                      )
+                                    }
+                                  >
+                                    Decline
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </li>
                       );
                     })}
                   </ul>
                 </details>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
