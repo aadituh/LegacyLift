@@ -23,6 +23,24 @@ export function pythonTodoLine(python: string, converterLine: number) {
   const index = python.split(/\r?\n/).findIndex((line) => line.includes(mark));
   return index < 0 ? null : index + 1;
 }
+export function suggestionForNote<
+  T extends {
+    cobol_lines?: number[];
+    python_lines?: number[];
+    suggestion?: string | null;
+  },
+>(noteLine: number | null, python: string, findings: T[]) {
+  if (!noteLine) return undefined;
+  const pyLine = pythonTodoLine(python, noteLine);
+  return findings.find((finding) => {
+    if (!finding.suggestion?.trim()) return false;
+    const cobol = finding.cobol_lines ?? [];
+    const lines = finding.python_lines ?? [];
+    return (
+      cobol.includes(noteLine) || (pyLine !== null && lines.includes(pyLine))
+    );
+  });
+}
 export function groupReviewNotes(notes: string[]) {
   return Object.entries(reviewCategories)
     .map(([key, category]) => ({
