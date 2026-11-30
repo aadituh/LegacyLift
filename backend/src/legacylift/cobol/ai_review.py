@@ -68,7 +68,10 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         notes: ``"Line N: ..."`` notes for lines the converter could not prove.
 
     Returns:
-        The prompt sent to Gemini. Line numbers in it are 1-based.
+        The prompt sent to Gemini. Line numbers in it are 1-based. A concern
+        may include ``suggestion``, the Python that should replace its
+        ``python_lines``. When there is no safe replacement, the prompt tells
+        the model to say so in ``detail`` and omit ``suggestion``.
 
     Example:
         >>> "COBOL" in build_prompt("DISPLAY 1.", "print(1)", ["Line 1: DISPLAY 1"])
@@ -83,7 +86,10 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         "A concern is unproven, missing, or possibly different behavior.\n"
         "cobol_lines and python_lines are 1-based line numbers from the numbered sources. "
         "Use an empty list when a side has no corresponding line. "
-        "detail is one sentence. Do not invent line numbers that are not shown.\n\n"
+        "detail is one sentence. "
+        "For a concern, suggestion is the Python that should replace python_lines. "
+        "If you cannot propose a safe replacement, say so in detail and omit suggestion. "
+        "Do not invent line numbers that are not shown.\n\n"
         f"COBOL:\n{_numbered(cobol)}\n\n"
         f"Python:\n{_numbered(python_source)}\n\n"
         f"Review notes:\n{note_block}\n"

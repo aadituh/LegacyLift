@@ -24,6 +24,8 @@ def test_prompt_includes_cobol_python_and_review_notes():
     assert "1|print(1)" in prompt
     assert "- Line 1: DISPLAY 1" in prompt
     assert "Review notes:" in prompt
+    assert "suggestion is the Python that should replace python_lines" in prompt
+    assert "omit suggestion" in prompt
 
 
 def test_request_parses_mocked_gemini_json():
