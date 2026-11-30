@@ -401,7 +401,7 @@ def render_slide(rows: list[Row]) -> str:
         [
             "",
             "**Rules enough** when supported verbs cover the program. "
-            "**AI needed** when review notes remain (I/O, edited PIC, unsupported forms). "
+            + "**AI needed** when review notes remain (I/O, edited PIC, unsupported forms). "
             "**Human still needed** to accept AI edits and sign off verify.",
             "",
         ]
