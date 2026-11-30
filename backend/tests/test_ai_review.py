@@ -10,6 +10,7 @@ from legacylift.cobol.ai_review import (
     ProgramFindings,
     _parse_findings,
     build_prompt,
+    drop_unsafe_suggestions,
     request_gemini_review,
 )
 from legacylift.errors import AIReviewError
@@ -24,6 +25,8 @@ def test_prompt_includes_cobol_python_and_review_notes():
     assert "1|print(1)" in prompt
     assert "- Line 1: DISPLAY 1" in prompt
     assert "Review notes:" in prompt
+    assert "suggestion is the Python that should replace python_lines" in prompt
+    assert "omit suggestion" in prompt
 
 
 def test_request_parses_mocked_gemini_json():
@@ -51,6 +54,9 @@ def test_request_parses_mocked_gemini_json():
         assert request.get_header("X-goog-api-key") == "secret-key"
         sent = json.loads(request.data.decode())
         assert "COBOL" in sent["contents"][0]["parts"][0]["text"]
+        concern = sent["generationConfig"]["responseSchema"]["properties"]["concerns"]["items"]
+        assert concern["properties"]["suggestion"] == {"type": "STRING"}
+        assert "suggestion" not in concern["required"]
         assert timeout == 5
         return FakeResponse()
 
@@ -67,6 +73,30 @@ def test_parse_findings_accepts_a_wrapped_review_and_string_items():
     parsed = _parse_findings(text)
     assert parsed.concerns[0].detail == "The interest math is missing."
     assert parsed.concerns[0].cobol_lines == []
+    assert parsed.concerns[0].suggestion is None
+
+
+def test_parse_findings_keeps_a_suggestion_and_leaves_one_off():
+    text = (
+        '{"matches":[],"concerns":['
+        '{"cobol_lines":[11],"python_lines":[4],"detail":"Add the fee.",'
+        '"suggestion":" total += fee "},'
+        '{"cobol_lines":[12],"python_lines":[5],"detail":"No safe fix."},'
+        '{"cobol_lines":[13],"python_lines":[6],"detail":"Blank replacement.",'
+        '"replacement":"   "}'
+        "]}"
+    )
+    parsed = _parse_findings(text)
+    with_fix, without_fix, blank = parsed.concerns
+    assert (with_fix.cobol_lines, with_fix.python_lines, with_fix.detail) == (
+        [11],
+        [4],
+        "Add the fee.",
+    )
+    assert with_fix.suggestion == "total += fee"
+    assert without_fix.detail == "No safe fix."
+    assert without_fix.suggestion is None
+    assert blank.suggestion is None
 
 
 def test_parse_findings_drops_non_numeric_line_labels():
@@ -150,14 +180,92 @@ def test_sample_program_route_returns_matches_concerns_and_lines(tmp_path, monke
         "BANKMAIN.py",
     )
     assert file_review["matches"] == [
-        {"cobol_lines": [28], "python_lines": [12], "detail": "DISPLAY maps to print."}
+        {
+            "cobol_lines": [28],
+            "python_lines": [12],
+            "detail": "DISPLAY maps to print.",
+            "suggestion": None,
+        }
     ]
     assert file_review["concerns"] == [
-        {"cobol_lines": [36], "python_lines": [20], "detail": "Check the amount due."}
+        {
+            "cobol_lines": [36],
+            "python_lines": [20],
+            "detail": "Check the amount due.",
+            "suggestion": None,
+        }
     ]
     saved = client.get(f"{project}/runs/{body['run_id']}").json()
     assert saved["kind"] == "ai_review"
     assert saved["reviews"] == body["files"]
+
+
+def test_drop_unsafe_suggestions_keeps_an_in_range_fix():
+    findings = ProgramFindings(
+        matches=[],
+        concerns=[
+            LineFinding(
+                cobol_lines=[1],
+                python_lines=[1],
+                detail="Print it.",
+                suggestion="print(1)",
+            ),
+            LineFinding(
+                cobol_lines=[2],
+                python_lines=[9],
+                detail="Past the end.",
+                suggestion="print(9)",
+            ),
+            LineFinding(
+                cobol_lines=[3],
+                python_lines=[],
+                detail="No line.",
+                suggestion="print(0)",
+            ),
+        ],
+    )
+    kept = drop_unsafe_suggestions(findings, "print(1)\nprint(2)\n")
+    assert kept.concerns[0].suggestion == "print(1)"
+    assert kept.concerns[1].suggestion is None
+    assert kept.concerns[1].detail == "Past the end."
+    assert kept.concerns[2].suggestion is None
+    assert findings.concerns[1].suggestion == "print(9)"
+
+
+def test_review_drops_a_suggestion_outside_the_python_file(tmp_path, monkeypatch):
+    client = make_client(tmp_path, gemini_api_key="test-key")
+    created = client.post("/api/projects", json={"name": "Hello"}).json()
+    project = f"/api/projects/{created['id']}"
+    client.post(f"{project}/files", files=[("files", ("hello.cbl", HELLO))])
+    converted = client.post(f"{project}/convert").json()
+    original = converted["files"][0]["python"]
+
+    monkeypatch.setattr(
+        "legacylift.services.projects.request_gemini_review",
+        lambda *args, **kwargs: ProgramFindings(
+            matches=[],
+            concerns=[
+                LineFinding(
+                    cobol_lines=[9],
+                    python_lines=[1],
+                    detail="Use the first line.",
+                    suggestion="print('kept')",
+                ),
+                LineFinding(
+                    cobol_lines=[10],
+                    python_lines=[10_000],
+                    detail="That line is not in the file.",
+                    suggestion="print('dropped')",
+                ),
+            ],
+        ),
+    )
+    concerns = client.post(f"{project}/ai-review").json()["files"][0]["concerns"]
+    assert concerns[0]["suggestion"] == "print('kept')"
+    assert concerns[1]["suggestion"] is None
+    assert concerns[1]["detail"] == "That line is not in the file."
+    saved = client.get(f"{project}/runs/{converted['run_id']}").json()
+    assert saved["files"][0]["python"] == original
 
 
 def test_clear_review_when_the_model_reports_no_concerns(tmp_path, monkeypatch):

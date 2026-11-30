@@ -389,12 +389,12 @@ class NeonProjectStore:
             yield cast(ProjectConnection, connection)
 
     def _ensure_owner(self, connection: ProjectConnection, owner_id: str | None) -> None:
-        """Make a local stand-in ``neon_auth.user`` row so the owner foreign key accepts this id.
+        """Record an API or Neon Auth id on the local id-only ``neon_auth.user`` stub.
 
-        Neon's own ``neon_auth.user`` already has the signed-up account, and that
-        table requires a name and email, so this insert runs only for the
-        id-only table Compose creates. Without the row, Postgres rejects the
-        project and the account never becomes the owner.
+        Neon's own ``neon_auth.user`` already has Neon Auth accounts and requires
+        a name and email, so this insert runs only for the id-only table Compose
+        creates. API accounts live in ``users`` and are valid owners without a row
+        here.
 
         Args:
             connection: The open transaction that will insert the project.

@@ -133,7 +133,9 @@ ALTER TABLE users
 
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id uuid;
 -- Idempotent: NeonProjectStore re-runs this file on every API startup.
--- The signed-in Neon Auth account is neon_auth."user", not the API users table.
+-- owner_id is the signed-in account: neon_auth."user".id for a Neon Auth token,
+-- or users.id for an API login token. One foreign key cannot reference both
+-- tables, so an API account can own a project on the Neon database.
 CREATE SCHEMA IF NOT EXISTS neon_auth;
 
 CREATE TABLE IF NOT EXISTS neon_auth."user" (
@@ -145,9 +147,9 @@ SET owner_id = NULL
 WHERE owner_id IS NOT NULL
   AND NOT EXISTS (
       SELECT 1 FROM neon_auth."user" AS account WHERE account.id = projects.owner_id
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM users AS account WHERE account.id = projects.owner_id
   );
 
 ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_owner_fk;
-ALTER TABLE projects
-  ADD CONSTRAINT projects_owner_fk
-  FOREIGN KEY (owner_id) REFERENCES neon_auth."user" (id);

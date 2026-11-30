@@ -124,4 +124,5 @@ def test_api_reads_the_database_folder_schema():
     assert "email text NOT NULL UNIQUE" in schema
     assert "password_hash text NOT NULL" in schema
     assert "CHECK (email = lower(email))" in schema
-    assert 'FOREIGN KEY (owner_id) REFERENCES neon_auth."user" (id)' in schema
+    assert "DROP CONSTRAINT IF EXISTS projects_owner_fk" in schema
+    assert 'REFERENCES neon_auth."user"' not in schema

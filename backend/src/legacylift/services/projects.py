@@ -24,6 +24,7 @@ from legacylift.cobol.ai_review import (
     GEMINI_MODEL,
     ProgramFindings,
     build_prompt,
+    drop_unsafe_suggestions,
     request_gemini_review,
 )
 from legacylift.cobol.dependencies import find_dependencies
@@ -669,7 +670,10 @@ class ProjectService:
                 selected,
                 gemini=self._gemini_review,
             )
-            findings = ProgramFindings.model_validate_json(response.text)
+            findings = drop_unsafe_suggestions(
+                ProgramFindings.model_validate_json(response.text),
+                converted.python,
+            )
             reviews.append(
                 FileReview(
                     source_name=converted.source_name,

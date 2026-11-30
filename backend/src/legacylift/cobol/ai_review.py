@@ -36,6 +36,7 @@ def _finding_schema() -> dict[str, object]:
             "cobol_lines": {"type": "ARRAY", "items": {"type": "INTEGER"}},
             "python_lines": {"type": "ARRAY", "items": {"type": "INTEGER"}},
             "detail": {"type": "STRING"},
+            "suggestion": {"type": "STRING"},
         },
         "required": ["cobol_lines", "python_lines", "detail"],
     }
@@ -59,6 +60,30 @@ class ProgramFindings(BaseModel):
     concerns: list[LineFinding]
 
 
+def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
+    """Clear a suggestion whose Python lines are missing or outside the file.
+
+    The concern and its ``detail`` stay. The generated Python is not changed.
+    """
+    line_count = len(python_source.splitlines())
+    return findings.model_copy(
+        update={
+            "matches": [_without_unsafe_suggestion(item, line_count) for item in findings.matches],
+            "concerns": [
+                _without_unsafe_suggestion(item, line_count) for item in findings.concerns
+            ],
+        }
+    )
+
+
+def _without_unsafe_suggestion(finding: LineFinding, line_count: int) -> LineFinding:
+    """Return ``finding`` with ``suggestion`` cleared when its lines do not fit."""
+    lines = finding.python_lines
+    if finding.suggestion is None or (lines and all(1 <= number <= line_count for number in lines)):
+        return finding
+    return finding.model_copy(update={"suggestion": None})
+
+
 def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
     """Build the review prompt from the COBOL, the Python, and the review notes.
 
@@ -68,7 +93,10 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         notes: ``"Line N: ..."`` notes for lines the converter could not prove.
 
     Returns:
-        The prompt sent to Gemini. Line numbers in it are 1-based.
+        The prompt sent to Gemini. Line numbers in it are 1-based. A concern
+        may include ``suggestion``, the Python that should replace its
+        ``python_lines``. When there is no safe replacement, the prompt tells
+        the model to say so in ``detail`` and omit ``suggestion``.
 
     Example:
         >>> "COBOL" in build_prompt("DISPLAY 1.", "print(1)", ["Line 1: DISPLAY 1"])
@@ -83,7 +111,10 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         "A concern is unproven, missing, or possibly different behavior.\n"
         "cobol_lines and python_lines are 1-based line numbers from the numbered sources. "
         "Use an empty list when a side has no corresponding line. "
-        "detail is one sentence. Do not invent line numbers that are not shown.\n\n"
+        "detail is one sentence. "
+        "For a concern, suggestion is the Python that should replace python_lines. "
+        "If you cannot propose a safe replacement, say so in detail and omit suggestion. "
+        "Do not invent line numbers that are not shown.\n\n"
         f"COBOL:\n{_numbered(cobol)}\n\n"
         f"Python:\n{_numbered(python_source)}\n\n"
         f"Review notes:\n{note_block}\n"
@@ -271,9 +302,19 @@ def _finding_items(value: object) -> list[dict[str, object]]:
                 "cobol_lines": _line_numbers(data.get("cobol_lines", data.get("cobol_line"))),
                 "python_lines": _line_numbers(data.get("python_lines", data.get("python_line"))),
                 "detail": detail.strip(),
+                "suggestion": _suggestion_text(data),
             }
         )
     return items
+
+
+def _suggestion_text(data: dict[str, object]) -> str | None:
+    """Return a stripped replacement, or None when the model gave none."""
+    value = data.get("suggestion", data.get("replacement"))
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
 
 
 def _line_numbers(value: object) -> list[int]:

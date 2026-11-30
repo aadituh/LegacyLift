@@ -234,11 +234,14 @@ class LineFinding(BaseModel):
         cobol_lines: 1-based lines in the COBOL source. Empty if none apply.
         python_lines: 1-based lines in the generated Python. Empty if none apply.
         detail: One sentence on why these lines match or need a human look.
+        suggestion: Python that should replace ``python_lines``. ``None`` when
+            there is no safe replacement.
     """
 
     cobol_lines: list[int] = Field(default_factory=list)
     python_lines: list[int] = Field(default_factory=list)
     detail: str
+    suggestion: str | None = None
 
 
 class FileReview(BaseModel):
@@ -325,8 +328,8 @@ class Project(BaseModel):
         runs: Steps run so far, oldest first.
         files_added: How many files were ever added, including deleted ones.
             The next file's ID is this plus one. Saved, but not sent to clients.
-        owner_id: Neon Auth user id (``neon_auth."user".id``), or ``None`` when
-            the project was created without a Neon token.
+        owner_id: Signed-in account id (``neon_auth."user".id`` or ``users.id``),
+            or ``None`` when the project was created without a token.
     """
 
     id: str
