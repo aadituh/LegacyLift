@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { TextPreview } from "@/components/ui/TextPreview";
 import { groupReviewNotes, mapSuggestionsToNotes } from "@/lib/review-notes";
 import { sameLines } from "@/lib/saved-python";
+import { SuggestionBlocks } from "./SuggestionBlocks";
 import {
   buildSourceLocations,
   type SourceLocation,
@@ -181,10 +182,11 @@ export function ReviewNotes({
                           )}
                           {finding?.suggestion && (
                             <div className="review-note-suggestion">
-                              <p className="hint">AI suggestion</p>
-                              <pre className="suggestion-code">
-                                {finding.suggestion}
-                              </pre>
+                              <SuggestionBlocks
+                                draft={python}
+                                lines={finding.python_lines}
+                                suggestion={finding.suggestion}
+                              />
                               {onDecide && (
                                 <div className="suggestion-actions">
                                   <Button

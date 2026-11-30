@@ -21,3 +21,14 @@ export function sameLines(left: number[] = [], right: number[] = []) {
   const b = [...right].sort((x, y) => x - y);
   return a.every((line, index) => line === b[index]);
 }
+
+/** Slice of the rule-based draft that an approved suggestion would replace (1-based lines). */
+export function pythonAtLines(source: string, lines: number[] = []) {
+  if (!lines.length || !source) return "";
+  const rows = source.split(/\r?\n/);
+  return [...lines]
+    .sort((left, right) => left - right)
+    .filter((line) => line >= 1 && line <= rows.length)
+    .map((line) => rows[line - 1])
+    .join("\n");
+}
