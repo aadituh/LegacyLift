@@ -27,6 +27,7 @@ Each entry describes the code at that time. The [backend README](../README.md) d
 
 ### Added
 
+- `POST /api/projects/{id}/review-decisions` and `POST /api/projects/{id}/review-decisions/restore` (issue #192): approve applies an AI suggestion onto a copy of the convert draft, decline keeps the rule-based lines, and restore puts that draft back. Decisions are saved on a `human_review` run (`review_decisions` in `database/schema.sql`). The convert run is not changed. Verify runs the reviewed Python when that run is newer than the convert.
 - `POST /api/projects/{id}/describe` (issue #31): a plain-language map of each program and the data they share. Needs `LEGACYLIFT_GEMINI_API_KEY`. Tests mock the Gemini call.
 - Analyze (issue #24): `POST /api/projects/{id}/analyze` returns per-program `programs` summaries (`fields` and `paragraphs`) alongside COPY/CALL/PERFORM `dependencies` / `unresolved`. OpenAPI `/docs` includes a response example. Covered by `tests/test_dependencies.py`.
 - Issue #25: the README lists the response fields for analyze, verify, and login. `frontend/app/src/api.js` exports `analyzeProject`, `verifyProject`, `listRuns`, `getRun`, `login`, `register`, and `getMe`.
