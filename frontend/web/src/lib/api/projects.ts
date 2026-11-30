@@ -59,7 +59,10 @@ export const reviewProject = (id: string, selection?: ModelSelection) => {
 };
 export const decideReview = (
   id: string,
-  decisions: Pick<ReviewDecision, "python_name" | "python_lines" | "decision">[],
+  decisions: Pick<
+    ReviewDecision,
+    "python_name" | "python_lines" | "decision"
+  >[],
 ) =>
   request<Run>(`${path(id)}/review-decisions`, {
     ...post,

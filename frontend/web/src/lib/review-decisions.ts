@@ -14,7 +14,9 @@ export function concernLines(
   if (exact?.python_lines?.length) return exact.python_lines;
   const wanted = [...lines].sort((left, right) => left - right);
   const partial = file.concerns?.find((c) => {
-    const span = [...(c.python_lines ?? [])].sort((left, right) => left - right);
+    const span = [...(c.python_lines ?? [])].sort(
+      (left, right) => left - right,
+    );
     return span.length > 0 && wanted.every((line) => span.includes(line));
   });
   return partial?.python_lines?.length ? partial.python_lines : lines;
@@ -33,5 +35,8 @@ export function upsertDecision(
     const existing = concernLines(review, pythonName, item.python_lines ?? []);
     return !sameLines(existing, canonical);
   });
-  return [...kept, { python_name: pythonName, python_lines: canonical, decision }];
+  return [
+    ...kept,
+    { python_name: pythonName, python_lines: canonical, decision },
+  ];
 }

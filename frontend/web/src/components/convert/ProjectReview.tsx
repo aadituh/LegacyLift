@@ -46,9 +46,7 @@ export function ProjectReview({
               notes={current.notes}
               source={source}
               files={files}
-              python={
-                c.originalPython[current.python_name] ?? current.python
-              }
+              python={c.originalPython[current.python_name] ?? current.python}
               pythonName={current.python_name}
               findings={
                 c.review?.files.find(

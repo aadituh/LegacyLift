@@ -103,8 +103,8 @@ export function AiReviewCard({
                         <li key={i}>
                           <p>{f.detail}</p>
                           <p className="hint">
-                            COBOL lines {formatLineList(f.cobol_lines)} ·
-                            Python lines {formatLineList(f.python_lines)}
+                            COBOL lines {formatLineList(f.cobol_lines)} · Python
+                            lines {formatLineList(f.python_lines)}
                           </p>
                           {f.suggestion ? (
                             <>
@@ -169,8 +169,8 @@ export function AiReviewCard({
                         <li key={i}>
                           {f.detail}
                           <p className="hint">
-                            COBOL lines {formatLineList(f.cobol_lines)} ·
-                            Python lines {formatLineList(f.python_lines)}
+                            COBOL lines {formatLineList(f.cobol_lines)} · Python
+                            lines {formatLineList(f.python_lines)}
                           </p>
                         </li>
                       ))}

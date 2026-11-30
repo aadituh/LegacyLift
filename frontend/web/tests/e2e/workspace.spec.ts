@@ -1024,83 +1024,86 @@ test("approve one suggestion, decline another, download, reload, and restore", a
   );
   const projectUrl = page.url().replace("/export", "/convert");
   let convertRunId = "";
-  await page.route(/\/api\/projects\/[^/]+\/runs(?:\/[^/]+)?$/, async (route) => {
-    const url = new URL(route.request().url());
-    const tail = url.pathname.split("/").at(-1) ?? "";
-    if (tail === "80") {
-      await route.fulfill({
-        json: {
+  await page.route(
+    /\/api\/projects\/[^/]+\/runs(?:\/[^/]+)?$/,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const tail = url.pathname.split("/").at(-1) ?? "";
+      if (tail === "80") {
+        await route.fulfill({
+          json: {
+            id: "80",
+            kind: "ai_review",
+            status: "concerns",
+            files: [],
+            checks: [],
+            reviews: [
+              {
+                source_name: "BANKMAIN.cbl",
+                python_name: "BANKMAIN.py",
+                concerns,
+                matches: [],
+              },
+            ],
+            decisions: [],
+            dependencies: [],
+            unresolved: [],
+            programs: [],
+          },
+        });
+        return;
+      }
+      if (tail === "81") {
+        const convertUrl = url.toString().replace(/81$/, convertRunId);
+        const convert = await (await route.fetch({ url: convertUrl })).json();
+        await route.fulfill({
+          json: {
+            id: "81",
+            kind: "human_review",
+            status: "draft",
+            files: (convert.files ?? []).map(
+              (item: { python_name: string; python: string }) =>
+                item.python_name === "BANKMAIN.py"
+                  ? { ...item, python: savedPython }
+                  : item,
+            ),
+            checks: [],
+            reviews: [],
+            decisions: savedDecisions,
+            dependencies: [],
+            unresolved: [],
+            programs: [],
+          },
+        });
+        return;
+      }
+      const response = await route.fetch();
+      if (tail !== "runs") {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = await response.json();
+      const convert = [...body.runs]
+        .reverse()
+        .find((item: { kind: string }) => item.kind === "convert");
+      convertRunId = convert?.id ?? "";
+      body.runs.push(
+        {
           id: "80",
           kind: "ai_review",
           status: "concerns",
-          files: [],
-          checks: [],
-          reviews: [
-            {
-              source_name: "BANKMAIN.cbl",
-              python_name: "BANKMAIN.py",
-              concerns,
-              matches: [],
-            },
-          ],
-          decisions: [],
-          dependencies: [],
-          unresolved: [],
-          programs: [],
+          created_at: "2026-11-30T21:00:00Z",
         },
-      });
-      return;
-    }
-    if (tail === "81") {
-      const convertUrl = url.toString().replace(/81$/, convertRunId);
-      const convert = await (await route.fetch({ url: convertUrl })).json();
-      await route.fulfill({
-        json: {
+        {
           id: "81",
           kind: "human_review",
           status: "draft",
-          files: (convert.files ?? []).map(
-            (item: { python_name: string; python: string }) =>
-              item.python_name === "BANKMAIN.py"
-                ? { ...item, python: savedPython }
-                : item,
-          ),
-          checks: [],
-          reviews: [],
-          decisions: savedDecisions,
-          dependencies: [],
-          unresolved: [],
-          programs: [],
+          created_at: "2026-11-30T21:01:00Z",
         },
-      });
-      return;
-    }
-    const response = await route.fetch();
-    if (tail !== "runs") {
-      await route.fulfill({ response });
-      return;
-    }
-    const body = await response.json();
-    const convert = [...body.runs].reverse().find(
-      (item: { kind: string }) => item.kind === "convert",
-    );
-    convertRunId = convert?.id ?? "";
-    body.runs.push(
-      {
-        id: "80",
-        kind: "ai_review",
-        status: "concerns",
-        created_at: "2026-11-30T21:00:00Z",
-      },
-      {
-        id: "81",
-        kind: "human_review",
-        status: "draft",
-        created_at: "2026-11-30T21:01:00Z",
-      },
-    );
-    await route.fulfill({ json: body });
-  });
+      );
+      await route.fulfill({ json: body });
+    },
+  );
   await page.goto(projectUrl);
   await page.getByRole("button", { name: "BANKMAIN.cbl", exact: true }).click();
   await expect(page.getByText("In the Python", { exact: true })).toBeVisible();
