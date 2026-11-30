@@ -56,6 +56,31 @@ describe("source review guidance", () => {
       ])?.suggestion,
     ).toBe("open_input()");
   });
+  it("attaches a suggestion when the AI used the source line or the statement", () => {
+    const python = "    # TODO: COBOL line 90: OPEN INPUT ACCOUNT-FILE";
+    const findings = [
+      {
+        cobol_lines: [80],
+        python_lines: [] as number[],
+        detail: "The file open is unproven.",
+        suggestion: "accounts = open_input()",
+      },
+      {
+        cobol_lines: [] as number[],
+        python_lines: [] as number[],
+        detail: "READ ACCOUNT-FILE may not stop at end of file.",
+        suggestion: "read_account()",
+      },
+    ];
+    expect(
+      suggestionForNote(90, python, findings, { sourceLine: 80 })?.suggestion,
+    ).toBe("accounts = open_input()");
+    expect(
+      suggestionForNote(120, "", findings, {
+        statement: "READ ACCOUNT-FILE",
+      })?.suggestion,
+    ).toBe("read_account()");
+  });
   it("does not infer a source location from numbers inside a diagnostic", () => {
     expect(
       groupReviewNotes(["Unexpected value 123"])[0].notes[0].line,

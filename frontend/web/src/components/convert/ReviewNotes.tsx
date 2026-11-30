@@ -86,9 +86,16 @@ export function ReviewNotes({
             </p>
             <div className="review-groups">
               {groups.map((group) => {
-                const suggested = group.notes.some((note) =>
-                  suggestionForNote(note.line, python, findings),
-                );
+                const suggested = group.notes.some((note) => {
+                  const location = locate(note.text);
+                  return suggestionForNote(note.line, python, findings, {
+                    statement: note.text.replace(/^Line\s+\d+\s*:\s*/i, ""),
+                    sourceLine:
+                      location && location.file.id === source?.id
+                        ? location.line
+                        : null,
+                  });
+                });
                 return (
                 <details
                   key={group.title}
@@ -114,6 +121,16 @@ export function ReviewNotes({
                         note.line,
                         python,
                         findings,
+                        {
+                          statement: note.text.replace(
+                            /^Line\s+\d+\s*:\s*/i,
+                            "",
+                          ),
+                          sourceLine:
+                            location && location.file.id === source?.id
+                              ? location.line
+                              : null,
+                        },
                       );
                       const choice = finding
                         ? decisions.find(
