@@ -108,8 +108,13 @@ export function useConversion() {
     decision: ReviewDecision["decision"],
   ) =>
     execute("deciding", async (id, version) => {
+      let current: ReviewDecision[] = [];
+      setState((s) => {
+        current = s.decisions;
+        return s;
+      });
       const next = [
-        ...state.decisions.filter(
+        ...current.filter(
           (item) =>
             item.python_name !== pythonName ||
             !sameLines(item.python_lines, lines),

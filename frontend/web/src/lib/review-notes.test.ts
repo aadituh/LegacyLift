@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { groupReviewNotes, pythonTodoLine, suggestionForNote } from "./review-notes";
+import {
+  groupReviewNotes,
+  mapSuggestionsToNotes,
+  pythonTodoLine,
+  suggestionForNote,
+} from "./review-notes";
 describe("source review guidance", () => {
   it("groups formatting and file handling without dropping unknown statements", () => {
     const notes = [
@@ -78,8 +83,30 @@ describe("source review guidance", () => {
     expect(
       suggestionForNote(120, "", findings, {
         statement: "READ ACCOUNT-FILE",
-      })?.suggestion,
-    ).toBe("read_account()");
+      }),
+    ).toBeUndefined();
+  });
+  it("shows each concern on one to-do instead of every loose match", () => {
+    const python = [
+      "    # TODO: COBOL line 102: OPEN INPUT ACCOUNT-FILE",
+      "    # TODO: COBOL line 104: READ ACCOUNT-FILE",
+      "    # TODO: COBOL line 105: AT END",
+    ].join("\n");
+    const places = [
+      { line: 102, statement: "OPEN INPUT ACCOUNT-FILE", sourceLine: 80 },
+      { line: 104, statement: "READ ACCOUNT-FILE", sourceLine: 82 },
+      { line: 105, statement: "AT END", sourceLine: 83 },
+    ];
+    const findings = [
+      {
+        cobol_lines: [80, 82, 83],
+        python_lines: [1, 2, 3],
+        suggestion: "with open('accounts.dat') as f:\n    ...",
+      },
+    ];
+    const mapped = mapSuggestionsToNotes(places, python, findings);
+    expect(mapped.filter(Boolean)).toHaveLength(1);
+    expect(mapped[0]?.suggestion).toContain("accounts.dat");
   });
   it("does not infer a source location from numbers inside a diagnostic", () => {
     expect(
