@@ -45,6 +45,7 @@ function run(id: string, kind: Run["kind"]): Run {
     files: kind === "convert" ? [draft] : [],
     checks: [],
     reviews: [],
+    decisions: [],
     dependencies: [],
     unresolved: [],
     programs: [],
@@ -122,6 +123,7 @@ describe("workspace workflows", () => {
       ...run("4", "ai_review"),
       status: "clear" as const,
       reviews: [],
+      decisions: [],
     };
     vi.mocked(api.listRuns).mockResolvedValue({
       project_id: "1",
@@ -136,6 +138,52 @@ describe("workspace workflows", () => {
     expect(result.current.state.verification?.files).toEqual(verify.checks);
     expect(result.current.state.review?.status).toBe("clear");
     expect(api.analyzeProject).not.toHaveBeenCalled();
+  });
+  it("opens reviewed Python and keeps the convert draft for restore", async () => {
+    const convert = run("1", "convert");
+    const review = {
+      ...run("2", "ai_review"),
+      status: "concerns" as const,
+      reviews: [
+        {
+          source_name: "BANK.cbl",
+          python_name: "BANK.py",
+          concerns: [
+            {
+              detail: "Add a fee.",
+              python_lines: [1],
+              cobol_lines: [],
+              suggestion: "print('fee')",
+            },
+          ],
+        },
+      ],
+    };
+    const human = {
+      ...run("3", "human_review"),
+      status: "draft" as const,
+      files: [{ ...draft, python: "print('fee')" }],
+      decisions: [
+        {
+          python_name: "BANK.py",
+          python_lines: [1],
+          decision: "approve" as const,
+          suggestion: "print('fee')",
+        },
+      ],
+    };
+    vi.mocked(api.listRuns).mockResolvedValue({
+      project_id: "1",
+      runs: [convert, review, human],
+    });
+    vi.mocked(api.getRun).mockImplementation(async (_id, id) =>
+      [convert, review, human].find((item) => item.id === id)!,
+    );
+    const { result } = renderHook(() => useWorkspace(), { wrapper });
+    await act(() => result.current.loadProject("1"));
+    expect(result.current.state.results[0].python).toBe("print('fee')");
+    expect(result.current.state.originalPython["BANK.py"]).toBe(draft.python);
+    expect(result.current.state.decisions[0].decision).toBe("approve");
   });
   it("does not resurrect drafts after an upload inventory change", async () => {
     const analysis = run("1", "analyze"),
@@ -203,6 +251,44 @@ describe("workspace workflows", () => {
     expect(api.verifyProject).toHaveBeenCalledWith("1");
     expect(result.current.c.verification?.status).toBe("not_verified");
     expect(result.current.c.review).toBeNull();
+  });
+  it("sends an approval and shows the reviewed Python", async () => {
+    vi.mocked(api.decideReview).mockResolvedValue({
+      ...run("5", "human_review"),
+      files: [{ ...draft, python: "print('fee')" }],
+      decisions: [
+        {
+          python_name: "BANK.py",
+          python_lines: [1],
+          decision: "approve",
+          suggestion: "print('fee')",
+        },
+      ],
+    });
+    const { result } = renderHook(
+      () => ({ c: useConversion(), w: useWorkspace() }),
+      { wrapper },
+    );
+    await act(() => result.current.w.adoptProject(project));
+    act(() =>
+      result.current.w.setState((s) => ({
+        ...s,
+        ready: true,
+        results: [draft],
+        originalPython: { "BANK.py": draft.python },
+        acceptedPython: { "BANK.py": draft.python },
+        decisions: [],
+      })),
+    );
+    await act(() =>
+      result.current.c.decideSuggestion("BANK.py", [1], "approve"),
+    );
+    expect(api.decideReview).toHaveBeenCalledWith("1", [
+      { python_name: "BANK.py", python_lines: [1], decision: "approve" },
+    ]);
+    expect(result.current.c.results[0].python).toBe("print('fee')");
+    expect(result.current.c.originalPython["BANK.py"]).toBe(draft.python);
+    expect(result.current.c.edited).toBe(false);
   });
   it("refreshes saved projects and closes an active project on deletion", async () => {
     const { result } = renderHook(

@@ -46,6 +46,18 @@ export function ProjectReview({
               notes={current.notes}
               source={source}
               files={files}
+              python={c.originalPython[current.python_name] ?? current.python}
+              pythonName={current.python_name}
+              findings={
+                c.review?.files.find(
+                  (file) =>
+                    file.python_name === current.python_name ||
+                    file.source_name === source?.name,
+                )?.concerns
+              }
+              decisions={c.decisions}
+              disabled={!c.ready || Boolean(c.busy)}
+              onDecide={c.decideSuggestion}
               onJumpLine={onJumpLine}
             />
           </section>
@@ -60,8 +72,9 @@ export function ProjectReview({
             </div>
             <div className="reverify">
               <p className="hint">
-                Verification compares the saved generated draft using your
-                project’s test data.
+                {c.decisions.length
+                  ? "Verification runs the reviewed Python using your project’s test data."
+                  : "Verification compares the saved generated draft using your project’s test data."}
               </p>
               <Button
                 size="sm"
@@ -79,6 +92,11 @@ export function ProjectReview({
         review={c.review}
         isReviewing={c.busy === "reviewing"}
         fileName={source?.name}
+        draftPython={c.originalPython}
+        decisions={c.decisions}
+        disabled={!c.ready || Boolean(c.busy)}
+        onDecide={c.decideSuggestion}
+        onRestoreDraft={c.restoreDraft}
       />
     </div>
   );

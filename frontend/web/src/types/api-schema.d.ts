@@ -215,6 +215,8 @@ export interface paths {
         /**
          * Describe Project
          * @description Describe how the project's programs fit together.
+         *
+         *     ``mode`` chooses auto routing or one provider. Large descriptions stay on Gemini.
          */
         post: operations["describe_project_api_projects__project_id__describe_post"];
         delete?: never;
@@ -280,12 +282,57 @@ export interface paths {
         put?: never;
         /**
          * Review Project
-         * @description Compare each program with its Python using Gemini.
+         * @description Compare each program with its Python.
          *
-         *     Returns matches and concerns. Each one lists the COBOL lines, the Python
-         *     lines, and a one-sentence detail. Status is `clear` or `concerns`.
+         *     ``mode=auto`` is the default: small prompts can use Groq, and Gemini remains
+         *     the fallback. Returns matches and concerns. Status is `clear` or `concerns`.
+         *     ``routing_note`` says which provider was chosen.
          */
         post: operations["review_project_api_projects__project_id__ai_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/review-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Review Decisions
+         * @description Approve or decline AI suggestions and save the reviewed Python.
+         *
+         *     The convert run stays unchanged. Each decision names a concern by its
+         *     Python file and line numbers. Approve replaces those lines with the
+         *     suggestion from the AI review. Decline keeps the rule-based lines.
+         */
+        post: operations["save_review_decisions_api_projects__project_id__review_decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/review-decisions/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Reviewed Python
+         * @description Save the rule-based Python again, with no approve or decline choices.
+         */
+        post: operations["restore_reviewed_python_api_projects__project_id__review_decisions_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -341,7 +388,7 @@ export interface paths {
         };
         /**
          * Download Run File
-         * @description Download one Python file saved on a convert run.
+         * @description Download one Python file saved on a convert or human-review run.
          */
         get: operations["download_run_file_api_projects__project_id__runs__run_id__files__python_name__get"];
         put?: never;
@@ -388,6 +435,29 @@ export interface paths {
          * @description Download one Python file from a batch conversion.
          */
         get: operations["download_converted_file_api_convert__download_id__files__python_name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Provider Options
+         * @description List selectable models and the current Groq usage.
+         *
+         *     OpenRouter's daily and per-minute caps are included so the UI can disclose
+         *     them. Groq usage is empty of header data until Groq has answered a call.
+         */
+        get: operations["provider_options_api_providers_options_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -454,9 +524,17 @@ export interface components {
          *         project_id: The project.
          *         run_id: ID of the saved AI review run.
          *         status: ``clear`` when every program has no concerns, otherwise ``concerns``.
-         *         model: The Gemini model that produced the review.
+         *         model: The model id that produced the review. Gemini stays
+         *             ``gemini-3.5-flash-lite`` when that provider answers.
          *         files: One comparison per program, each with ``matches`` and ``concerns``.
          *             Every finding has ``cobol_lines``, ``python_lines``, and ``detail``.
+         *             A concern may also include ``suggestion``, the Python that should
+         *             replace its ``python_lines``. ``None`` means there is no safe fix.
+         *         provider: ``gemini``, ``groq``, or ``openrouter``.
+         *         routing_note: Why that provider was chosen, including a fallback.
+         *         groq_usage: Latest Groq snapshot for the Groq model on the request.
+         *             ``None`` is not used; a snapshot with ``has_header_data`` false means
+         *             Groq has not answered yet.
          */
         AIReviewResponse: {
             /** Project Id */
@@ -471,6 +549,17 @@ export interface components {
              * @default []
              */
             files: components["schemas"]["FileReview"][];
+            /**
+             * Provider
+             * @default gemini
+             */
+            provider: string;
+            /**
+             * Routing Note
+             * @default
+             */
+            routing_note: string;
+            groq_usage?: components["schemas"]["GroqUsageResponse"] | null;
         };
         /**
          * AnalyzeResponse
@@ -857,6 +946,68 @@ export interface components {
             /** Concerns */
             concerns?: components["schemas"]["LineFinding"][];
         };
+        /**
+         * GroqUsageResponse
+         * @description Groq TPM and RPD state for one model.
+         *
+         *     Attributes:
+         *         model: Groq model id.
+         *         limit_tokens: TPM limit. ``None`` until a response includes the header.
+         *         remaining_tokens: TPM remaining.
+         *         reset_tokens: TPM reset delay, such as ``7.66s``.
+         *         limit_requests: RPD limit.
+         *         remaining_requests: RPD remaining.
+         *         reset_requests: RPD reset delay, such as ``2m59.56s``.
+         *         session_requests: Calls counted in this process.
+         *         session_tokens: Tokens counted in this process.
+         *         has_header_data: False until Groq has sent a limit header.
+         *         low_budget: Remaining TPM or RPD is under the configured fraction.
+         *         rate_limited_until: Epoch seconds. ``None`` when Groq is not in a 429 window.
+         *         warning: A short warning, or an empty string.
+         */
+        GroqUsageResponse: {
+            /** Model */
+            model: string;
+            /** Limit Tokens */
+            limit_tokens?: number | null;
+            /** Remaining Tokens */
+            remaining_tokens?: number | null;
+            /** Reset Tokens */
+            reset_tokens?: string | null;
+            /** Limit Requests */
+            limit_requests?: number | null;
+            /** Remaining Requests */
+            remaining_requests?: number | null;
+            /** Reset Requests */
+            reset_requests?: string | null;
+            /**
+             * Session Requests
+             * @default 0
+             */
+            session_requests: number;
+            /**
+             * Session Tokens
+             * @default 0
+             */
+            session_tokens: number;
+            /**
+             * Has Header Data
+             * @default false
+             */
+            has_header_data: boolean;
+            /**
+             * Low Budget
+             * @default false
+             */
+            low_budget: boolean;
+            /** Rate Limited Until */
+            rate_limited_until?: number | null;
+            /**
+             * Warning
+             * @default
+             */
+            warning: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -870,6 +1021,8 @@ export interface components {
          *         cobol_lines: 1-based lines in the COBOL source. Empty if none apply.
          *         python_lines: 1-based lines in the generated Python. Empty if none apply.
          *         detail: One sentence on why these lines match or need a human look.
+         *         suggestion: Python that should replace ``python_lines``. ``None`` when
+         *             there is no safe replacement.
          */
         LineFinding: {
             /** Cobol Lines */
@@ -878,6 +1031,8 @@ export interface components {
             python_lines?: number[];
             /** Detail */
             detail: string;
+            /** Suggestion */
+            suggestion?: string | null;
         };
         /**
          * LoginRequest
@@ -1009,6 +1164,71 @@ export interface components {
             last_run: components["schemas"]["RunSummary"] | null;
         };
         /**
+         * ProviderModelResponse
+         * @description One model the UI can put in a dropdown.
+         *
+         *     Attributes:
+         *         id: Model id sent back on the next review.
+         *         name: Label shown to the user.
+         */
+        ProviderModelResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ProviderOptionsResponse
+         * @description Model lists, OpenRouter caps, and Groq usage. API keys are not included.
+         *
+         *     Attributes:
+         *         gemini_model: The existing Gemini model id.
+         *         groq_configured: True when ``LEGACYLIFT_GROQ_API_KEY`` is set.
+         *         openrouter_configured: True when ``LEGACYLIFT_OPENROUTER_API_KEY`` is set.
+         *         groq_models: Models returned by Groq for this key.
+         *         openrouter_models: The free OpenRouter models this app is allowed to use.
+         *         openrouter_requests_per_day: Local daily cap. This app does not track
+         *             OpenRouter with a progress bar.
+         *         openrouter_requests_per_minute: Local per-minute cap.
+         *         low_budget_fraction: Share of TPM or RPD that triggers a Groq warning.
+         *         groq_usage: One snapshot per Groq model that has been listed or called.
+         *         catalog_error: Empty, or a short reason a model list could not be loaded.
+         */
+        ProviderOptionsResponse: {
+            /** Gemini Model */
+            gemini_model: string;
+            /** Groq Configured */
+            groq_configured: boolean;
+            /** Openrouter Configured */
+            openrouter_configured: boolean;
+            /**
+             * Groq Models
+             * @default []
+             */
+            groq_models: components["schemas"]["ProviderModelResponse"][];
+            /**
+             * Openrouter Models
+             * @default []
+             */
+            openrouter_models: components["schemas"]["ProviderModelResponse"][];
+            /** Openrouter Requests Per Day */
+            openrouter_requests_per_day: number;
+            /** Openrouter Requests Per Minute */
+            openrouter_requests_per_minute: number;
+            /** Low Budget Fraction */
+            low_budget_fraction: number;
+            /**
+             * Groq Usage
+             * @default []
+             */
+            groq_usage: components["schemas"]["GroqUsageResponse"][];
+            /**
+             * Catalog Error
+             * @default
+             */
+            catalog_error: string;
+        };
+        /**
          * RegisterRequest
          * @description Body of ``POST /api/auth/register``.
          *
@@ -1026,6 +1246,47 @@ export interface components {
             display_name: string;
         };
         /**
+         * ReviewAction
+         * @description Whether the reviewer accepted one AI suggestion.
+         * @enum {string}
+         */
+        ReviewAction: "approve" | "decline";
+        /**
+         * ReviewDecision
+         * @description One approve or decline of an AI suggestion.
+         *
+         *     Attributes:
+         *         python_name: Generated file the concern belongs to.
+         *         python_lines: 1-based lines in the rule-based draft that the suggestion
+         *             would replace.
+         *         decision: ``approve`` applies ``suggestion``. ``decline`` leaves those
+         *             lines as the rule-based draft.
+         *         suggestion: The Python that was applied. ``None`` when the reviewer
+         *             declined, or when the concern had no safe replacement.
+         */
+        ReviewDecision: {
+            /** Python Name */
+            python_name: string;
+            /** Python Lines */
+            python_lines?: number[];
+            decision: components["schemas"]["ReviewAction"];
+            /** Suggestion */
+            suggestion?: string | null;
+        };
+        /**
+         * ReviewDecisionsRequest
+         * @description Body for ``POST /api/projects/{id}/review-decisions``.
+         *
+         *     Attributes:
+         *         decisions: Every approve or decline to record. The service applies them
+         *             to a copy of the latest convert run. ``suggestion`` on each item is
+         *             ignored; the saved suggestion comes from the AI review.
+         */
+        ReviewDecisionsRequest: {
+            /** Decisions */
+            decisions: components["schemas"]["ReviewDecision"][];
+        };
+        /**
          * Run
          * @description A ``RunSummary`` plus what the step produced.
          *
@@ -1033,12 +1294,15 @@ export interface components {
          *     fields, so run lists stay small.
          *
          *     Attributes:
-         *         files: The Python generated by a convert run; empty for other runs.
+         *         files: Python from a convert run, or the reviewed copy from a human
+         *             review. Empty for other runs. A human review does not change the
+         *             convert run.
          *         checks: Equivalence results from a verify run; empty for other runs.
          *         dependencies: Resolved COPY/CALL/PERFORM links from an analyze run.
          *         unresolved: COPY/CALL/PERFORM names that could not be resolved.
          *         programs: Per-program field and paragraph summaries from an analyze run.
          *         reviews: Per-program AI findings; empty for other runs.
+         *         decisions: Approve or decline choices from a human review; empty otherwise.
          */
         Run: {
             /** Id */
@@ -1080,13 +1344,18 @@ export interface components {
              * @default []
              */
             reviews: components["schemas"]["FileReview"][];
+            /**
+             * Decisions
+             * @default []
+             */
+            decisions: components["schemas"]["ReviewDecision"][];
         };
         /**
          * RunKind
          * @description Which pipeline step a run recorded.
          * @enum {string}
          */
-        RunKind: "analyze" | "convert" | "verify" | "ai_review";
+        RunKind: "analyze" | "convert" | "verify" | "ai_review" | "human_review";
         /**
          * RunStatus
          * @description The outcome of a run, or of one converted file.
@@ -1722,7 +1991,11 @@ export interface operations {
     };
     describe_project_api_projects__project_id__describe_post: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: string;
+                groq_model?: string | null;
+                openrouter_model?: string | null;
+            };
             header?: {
                 authorization?: string | null;
             };
@@ -1842,7 +2115,11 @@ export interface operations {
     };
     review_project_api_projects__project_id__ai_review_post: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: string;
+                groq_model?: string | null;
+                openrouter_model?: string | null;
+            };
             header?: {
                 authorization?: string | null;
             };
@@ -1860,6 +2137,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIReviewResponse"];
+                };
+            };
+            /** @description Project, file, or run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_review_decisions_api_projects__project_id__review_decisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecisionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Project, file, or run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_reviewed_python_api_projects__project_id__review_decisions_restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
             };
             /** @description Project, file, or run not found */
@@ -2064,6 +2425,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_options_api_providers_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOptionsResponse"];
                 };
             };
         };

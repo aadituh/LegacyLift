@@ -35,6 +35,7 @@ export type DescribeResponse = components["schemas"]["DescribeResponse"];
 export type AnalyzedField = components["schemas"]["AnalyzedField"];
 export type AnalyzedParagraph = components["schemas"]["AnalyzedParagraph"];
 export type LineFinding = components["schemas"]["LineFinding"];
+export type ReviewDecision = components["schemas"]["ReviewDecision"];
 export type EquivalenceCheck = components["schemas"]["EquivalenceCheck"];
 export type RunKind = components["schemas"]["RunKind"];
 export type RunStatus = components["schemas"]["RunStatus"];
