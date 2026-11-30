@@ -1003,11 +1003,30 @@ def _apply_decisions(python_source: str, decisions: list[ReviewDecision]) -> str
             raise InvalidInputError("Approved suggestions overlap.")
     lines = python_source.splitlines()
     for start, end, suggestion in reversed(spans):
-        lines[start - 1 : end] = suggestion.splitlines() or [""]
+        anchor = lines[start - 1] if start <= len(lines) else ""
+        lines[start - 1 : end] = _reindent_suggestion(suggestion, anchor)
     text = "\n".join(lines)
     if python_source.endswith("\n"):
         text += "\n"
     return text
+
+
+def _reindent_suggestion(suggestion: str, anchor_line: str) -> list[str]:
+    """Shift ``suggestion`` so its outer block lines up with ``anchor_line``."""
+    base = anchor_line[: len(anchor_line) - len(anchor_line.lstrip())]
+    parts = suggestion.splitlines()
+    if not parts:
+        return [""]
+    indents = [len(line) - len(line.lstrip()) for line in parts if line.strip()]
+    reference = min(indents) if indents else 0
+    out: list[str] = []
+    for line in parts:
+        if not line.strip():
+            out.append("")
+            continue
+        depth = len(line) - len(line.lstrip()) - reference
+        out.append(base + (" " * depth if depth > 0 else "") + line.lstrip())
+    return out
 
 
 def _line_span(python_lines: list[int], line_count: int) -> tuple[int, int]:

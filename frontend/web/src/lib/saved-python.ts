@@ -32,3 +32,36 @@ export function pythonAtLines(source: string, lines: number[] = []) {
     .map((line) => rows[line - 1])
     .join("\n");
 }
+
+function anchorLine(source: string, lines: number[] = []) {
+  if (!lines.length || !source) return "";
+  const rows = source.split(/\r?\n/);
+  const first = Math.min(...lines);
+  return first >= 1 && first <= rows.length ? rows[first - 1] : "";
+}
+
+/** Match the API: align suggestion indent with the first replaced draft line. */
+export function reindentSuggestion(suggestion: string, anchor: string) {
+  const base = anchor.match(/^\s*/)?.[0] ?? "";
+  const parts = suggestion.split(/\r?\n/);
+  if (!parts.length) return "";
+  const indents = parts
+    .filter((line) => line.trim())
+    .map((line) => line.length - line.trimStart().length);
+  const reference = indents.length ? Math.min(...indents) : 0;
+  return parts
+    .map((line) => {
+      if (!line.trim()) return "";
+      const depth = line.length - line.trimStart().length - reference;
+      return base + (depth > 0 ? " ".repeat(depth) : "") + line.trimStart();
+    })
+    .join("\n");
+}
+
+export function appliedSuggestion(
+  draft: string,
+  lines: number[] = [],
+  suggestion: string,
+) {
+  return reindentSuggestion(suggestion, anchorLine(draft, lines));
+}

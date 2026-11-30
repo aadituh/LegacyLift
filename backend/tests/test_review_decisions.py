@@ -56,6 +56,47 @@ def _seed(service: ProjectService):
     return project, draft.python
 
 
+def test_approve_reindents_suggestion_to_match_replaced_lines(tmp_path):
+    from legacylift.storage import ProjectStore
+
+    service = ProjectService(ProjectStore(tmp_path, max_projects=10))
+    project = service.create_project("Indent")
+    draft = ConvertedProjectFile(
+        source_file_id="1",
+        source_name="main.cbl",
+        python_name="main.py",
+        program_name="MAIN",
+        python="def run():\n    while True:\n        pass\n",
+        notes=["Line 3: loop"],
+        status=RunStatus.REVIEW_REQUIRED,
+    )
+    service._save_run(project, RunKind.CONVERT, RunStatus.REVIEW_REQUIRED, [draft])
+    service._save_run(
+        project,
+        RunKind.AI_REVIEW,
+        RunStatus.CONCERNS,
+        reviews=[
+            FileReview(
+                source_name="main.cbl",
+                python_name="main.py",
+                concerns=[
+                    LineFinding(
+                        cobol_lines=[3],
+                        python_lines=[3],
+                        detail="Use a for loop.",
+                        suggestion="for line in lines:\n    handle(line)",
+                    )
+                ],
+            )
+        ],
+    )
+    run = service.decide(project, [_choice("main.py", [3], ReviewAction.APPROVE)])
+    assert (
+        run.files[0].python
+        == "def run():\n    while True:\n        for line in lines:\n            handle(line)\n"
+    )
+
+
 def test_approve_replaces_one_line_and_leaves_the_convert_draft(tmp_path):
     from legacylift.storage import ProjectStore
 
