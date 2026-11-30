@@ -1,0 +1,22 @@
+provider,model,program,run,concern,cobol_lines,python_lines,detail,suggestion,suggestion_alone,right,note
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,1,"80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91","41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52","File opening, line-sequential reading, and structure parsing for accounts.dat are unimplemented stubs.","with open('accounts.dat', 'r') as f:
+    for line in f:
+        ws_account_count = cobol_number(ws_account_count + 1, integers=2, decimals=0, signed=False)
+        ws_account[int(ws_account_count) - 1] = parse_account(line)",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,2,"96, 97, 98, 99, 100, 101, 102, 103, 104, 105","57, 58, 59, 60, 61, 62, 63, 64, 65",File opening and reading logic for transactions.dat is left as a TODO stub.,"with open('transactions.dat', 'r') as f:
+    for line in f:
+        ws_transaction = parse_transaction(line)
+        post_one_transaction()",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,3,"106, 107, 108, 109","66, 67, 68, 69",Displaying formatted post and reject counts is missing.,"print('POSTED:   ', display_number(ws_posted, integers=3, decimals=0, signed=False), sep='')
+print('REJECTED: ', display_number(ws_rejected, integers=3, decimals=0, signed=False), sep='')",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,4,"120, 121, 122","77, 78, 79",Transaction line fields and formatted amount mapping are incomplete.,"ws_txn_line['tl_acct_id'] = cobol_text(ws_transaction['txn_acct_id'], 6)
+ws_txn_line['tl_type'] = cobol_text(ws_transaction['txn_type'], 1)
+ws_txn_line['tl_amount'] = display_number(ws_transaction['txn_amount'], integers=7, decimals=2, signed=False)",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,5,140,95,Displaying the constructed transaction line is omitted.,"print(ws_txn_line['tl_acct_id'], ' ', ws_txn_line['tl_type'], ' ', ws_txn_line['tl_result'], sep='')",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,6,"165, 166, 167","117, 118, 119","Formatting statement line balances and interest with display pictures, plus displaying the statement line, are missing.","ws_statement_line['sl_balance'] = display_number(ws_account[int(ws_idx) - 1]['acct_balance'], integers=7, decimals=2, signed=True)
+ws_statement_line['sl_interest'] = display_number(ws_interest, integers=7, decimals=2, signed=True)
+print(ws_statement_line['sl_acct_id'], ' ', ws_statement_line['sl_name'], ' ', ws_statement_line['sl_type'], ' ', ws_statement_line['sl_status'], ' ', ws_statement_line['sl_balance'], ' ', ws_statement_line['sl_interest'], sep='')",fail,,
+gemini,gemini-3.5-flash-lite,BANKMAIN.cbl,1,7,"169, 170, 171, 172","121, 122, 123, 124",Displaying the final total balance and total interest totals using WS-MONEY pictures is unimplemented.,"ws_money = display_number(ws_total_balance, integers=9, decimals=2, signed=True)
+print('TOTAL BALANCE:  ', ws_money, sep='')
+ws_money = display_number(ws_total_interest, integers=7, decimals=2, signed=True)
+print('TOTAL INTEREST: ', ws_money, sep='')",fail,,

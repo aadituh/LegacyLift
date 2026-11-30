@@ -74,6 +74,9 @@ def test_apply_suggestion_reindents_and_rejects_bad_lines():
         ev.apply_suggestion(code, LineFinding(python_lines=[9], detail="x", suggestion="a")) is None
     )
     assert ev.apply_suggestion(code, LineFinding(python_lines=[2], detail="no fix")) is None
+    # The app's Approve refuses lines that are not one range, so the evaluation does too.
+    gap = LineFinding(python_lines=[1, 3], detail="x", suggestion="pass")
+    assert ev.apply_suggestion(code, gap) is None
 
 
 def test_apply_all_skips_overlapping_suggestions():
@@ -256,7 +259,7 @@ def test_report_counts_marks_and_keeps_them_when_rewritten(tmp_path: Path):
     assert text.startswith("# Evaluation\n\nKept.\n")
     assert text.rstrip().endswith("After.")
     assert "old" not in text
-    assert "| gemini / gemini-3.5-flash-lite | 1 | 2 | 1 | 1 | 0 | 1 | 0 |" in text
+    assert "| gemini / gemini-3.5-flash-lite | 1 | 2 | 1 | 1 | 0 | 1 | 1 | 0 |" in text
     assert "| groq / qwen/qwen3.8-27b | 3 | 2 | 0 | 0 | 0 | 1 |" in text
     assert "http-413" in text
     assert "| gemini / gemini-3.5-flash-lite | `SHOPMAIN.cbl` | 1 | 1 | 1 |" in text

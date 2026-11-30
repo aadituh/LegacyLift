@@ -7,8 +7,9 @@ script records the outcome (``ok``, ``503``, ``429``, ``timeout``, or another
 error), the seconds the call took, and the tokens the provider reported.
 
 For the program the demo fixes with AI (issue #198, ``BANKMAIN.cbl`` by
-default), every concern with a suggestion is applied to the generated Python
-and verified: alone, and with all of that review's suggestions together.
+default), every concern with a suggestion is approved with the app's own
+Approve code (issue #192) and verified: alone, and with all of that review's
+suggestions together.
 
 The results go to three files in the repository's ``docs`` folder:
 
@@ -35,7 +36,6 @@ import hashlib
 import shutil
 import statistics
 import sys
-import textwrap
 import time
 import urllib.error
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -54,8 +54,15 @@ from legacylift.cobol.ai_review import (
     send_gemini_review,
 )
 from legacylift.config import Settings
-from legacylift.errors import AIReviewError
-from legacylift.models import ConvertedProjectFile, LineFinding, Project, RunStatus
+from legacylift.errors import AIReviewError, InvalidInputError
+from legacylift.models import (
+    ConvertedProjectFile,
+    LineFinding,
+    Project,
+    ReviewAction,
+    ReviewDecision,
+    RunStatus,
+)
 from legacylift.providers.config import (
     GROQ_MODEL_CHOICES,
     OPENROUTER_MODEL_CHOICES,
@@ -68,7 +75,7 @@ from legacylift.providers.openrouter import OpenRouterProvider, SlidingWindowLim
 from legacylift.providers.types import ProviderCallError, TranslationRequest
 from legacylift.runner import sandbox
 from legacylift.runner.sandbox import RunResult
-from legacylift.services.projects import ProjectService
+from legacylift.services.projects import ProjectService, _apply_decisions
 from legacylift.services.uploads import RawUpload
 from legacylift.services.verification import Runner, RunnerClient, verify_project
 from legacylift.storage import ProjectStore
@@ -607,18 +614,19 @@ def review_once(subject: Subject, target: Target, run: int, call: Caller) -> Att
 
 
 def apply_suggestion(python: str, finding: LineFinding) -> str | None:
-    r"""Replace a concern's Python lines with its suggestion.
+    r"""Apply one concern's suggestion the way the app's Approve does.
 
-    The lines from the first to the last of ``python_lines`` are replaced. The
-    suggestion is re-indented to the first replaced line.
+    Uses the same code as ``POST /api/projects/{id}/review-decisions``: the
+    suggestion replaces its Python lines, which must be one range inside the
+    file, and is re-indented to the first replaced line.
 
     Args:
         python: The generated Python.
         finding: A concern.
 
     Returns:
-        The new Python, or ``None`` when there is no suggestion or its lines
-        are outside the file.
+        The new Python, or ``None`` when there is no suggestion or the app
+        would not let a reviewer approve it.
 
     Example:
         >>> code = "def f():\n    return 1\n"
@@ -626,35 +634,32 @@ def apply_suggestion(python: str, finding: LineFinding) -> str | None:
         >>> print(apply_suggestion(code, finding), end="")
         def f():
             return 2
+        >>> apply_suggestion("a\nb\nc\n", LineFinding(python_lines=[1, 3], detail="x",
+        ...     suggestion="d")) is None
+        True
     """
-    lines = python.splitlines()
-    numbers = finding.python_lines
-    if finding.suggestion is None or not numbers:
+    if finding.suggestion is None or not finding.suggestion.strip():
         return None
-    first, last = min(numbers), max(numbers)
-    if first < 1 or last > len(lines):
+    try:
+        return _apply_decisions(python, [_approve(finding)])
+    except InvalidInputError:
         return None
-    indent = lines[first - 1][: len(lines[first - 1]) - len(lines[first - 1].lstrip())]
-    new = [
-        f"{indent}{line}" if line.strip() else line
-        for line in textwrap.dedent(finding.suggestion).splitlines()
-    ]
-    joined = "\n".join([*lines[: first - 1], *new, *lines[last:]])
-    return f"{joined}\n" if python.endswith("\n") else joined
 
 
 def apply_all(python: str, concerns: Sequence[LineFinding]) -> tuple[str, int, int]:
-    r"""Apply every suggestion whose lines do not overlap one already applied.
+    r"""Approve every suggestion the app would accept together.
 
-    Suggestions are applied from the bottom of the file up, so line numbers
-    of the ones still to apply stay correct.
+    Suggestions the app would refuse on their own are left out. Of those that
+    overlap, the one lower in the file is kept, because the app refuses
+    overlapping approvals.
 
     Args:
         python: The generated Python.
         concerns: The review's concerns.
 
     Returns:
-        The new Python, how many suggestions were applied, and how many were skipped.
+        The new Python, how many suggestions were applied, and how many were
+        skipped because they overlap one applied.
 
     Example:
         >>> code = "a = 1\nb = 2\n"
@@ -663,26 +668,31 @@ def apply_all(python: str, concerns: Sequence[LineFinding]) -> tuple[str, int, i
         >>> apply_all(code, fixes)
         ('c = 4\n', 1, 1)
     """
-    usable = [
-        finding
-        for finding in concerns
-        if finding.suggestion is not None and apply_suggestion(python, finding) is not None
-    ]
+    usable = [finding for finding in concerns if apply_suggestion(python, finding) is not None]
     usable.sort(key=lambda finding: (max(finding.python_lines), min(finding.python_lines)))
     taken: list[tuple[int, int]] = []
-    applied = skipped = 0
+    chosen: list[LineFinding] = []
+    skipped = 0
     for finding in reversed(usable):
         span = (min(finding.python_lines), max(finding.python_lines))
         if any(span[0] <= end and start <= span[1] for start, end in taken):
             skipped += 1
             continue
-        changed = apply_suggestion(python, finding)
-        if changed is None:  # pragma: no cover - filtered above
-            continue
-        python = changed
         taken.append(span)
-        applied += 1
-    return python, applied, skipped
+        chosen.append(finding)
+    if not chosen:
+        return python, 0, skipped
+    return _apply_decisions(python, [_approve(f) for f in chosen]), len(chosen), skipped
+
+
+def _approve(finding: LineFinding) -> ReviewDecision:
+    """An Approve decision for ``finding``, as the review-decisions route builds it."""
+    return ReviewDecision(
+        python_name="draft.py",
+        python_lines=finding.python_lines,
+        decision=ReviewAction.APPROVE,
+        suggestion=(finding.suggestion or "").strip() or None,
+    )
 
 
 class LocalRunner:
@@ -949,11 +959,11 @@ def _fix_attempts(results: Results) -> list[Attempt]:
 
 
 def _check_word(check: SuggestionCheck | None, concern: LineFinding) -> str:
-    """``pass``, ``fail``, ``no suggestion``, ``not applied``, or ``not run``."""
+    """``pass``, ``fail``, ``no suggestion``, ``cannot approve``, or ``not run``."""
     if concern.suggestion is None:
         return "no suggestion"
     if check is None:
-        return "not applied"
+        return "cannot approve"
     if check.verified is None:
         return "not run"
     return "pass" if check.verified else "fail"
@@ -973,7 +983,7 @@ def render(results: Results, marks: dict[tuple[str, ...], tuple[str, str]]) -> s
     sessions = ", ".join(s[:16].replace("T", " ") for s in results.sessions) or "not run yet"
     out.append(
         f"_Generated by `python -m legacylift.ai_review_eval`. Runs (UTC): {sessions}. "
-        f"{results.runs} reviews per program per model; timeout {results.timeout_seconds:g} s "
+        f"{results.runs} review{'s' if results.runs != 1 else ''} per program per model; timeout {results.timeout_seconds:g} s "
         "per call; no fallback between providers._"
     )
     out.append("")
@@ -1017,10 +1027,11 @@ def _provider_table(results: Results) -> list[str]:
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for label in results.targets:
-        if label in results.not_run and not _for_label(results, label):
-            lines.append(f"| {label} | not run: {results.not_run[label]} |||||||||")
-            continue
         attempts = _for_label(results, label)
+        if not attempts:
+            reason = results.not_run.get(label, "not selected")
+            lines.append(f"| {label} | not run: {reason} |||||||||")
+            continue
         ok = [a for a in attempts if a.outcome == "ok"]
         counts = {name: sum(a.outcome == name for a in attempts) for name in ERROR_OUTCOMES}
         other = len(attempts) - len(ok) - sum(counts.values())
@@ -1093,16 +1104,18 @@ def _fix_section(results: Results, marks: dict[tuple[str, ...], tuple[str, str]]
         [
             (
                 "A person marks each concern `right` or `wrong` in "
-                f"[`{CONCERNS_NAME}`]({CONCERNS_NAME}). A suggestion counts as `pass` "
-                "when applying it alone makes verify match. _All together_ applies every "
-                "suggestion of that review whose lines do not overlap."
+                f"[`{CONCERNS_NAME}`]({CONCERNS_NAME}). Suggestions are applied with "
+                "the app's Approve code; it refuses one whose Python lines are not one "
+                "range (`cannot approve`). A suggestion counts as `pass` when approving "
+                "it alone makes verify match. _All together_ approves every suggestion "
+                "of that review that the app accepts, leaving out overlaps."
             ),
             "",
             (
                 "| Provider / model | Run | Concerns | Right | Wrong | Not marked "
-                "| Suggestions | Pass alone | All together |"
+                "| Suggestions | Can approve | Pass alone | All together |"
             ),
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
         ]
     )
     detail = [
@@ -1136,7 +1149,8 @@ def _fix_section(results: Results, marks: dict[tuple[str, ...], tuple[str, str]]
         )
         lines.append(
             f"| {attempt.provider} / {attempt.model} | {attempt.run} | {total} | {right} "
-            f"| {wrong} | {total - right - wrong} | {suggested} | {passed} | {combined} |"
+            f"| {wrong} | {total - right - wrong} | {suggested} | {len(alone)} | {passed} "
+            f"| {combined} |"
         )
     lines.append("")
     lines.append("<details><summary>Every concern</summary>")

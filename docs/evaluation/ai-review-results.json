@@ -1,0 +1,500 @@
+{
+  "runs": 3,
+  "programs": [
+    "FEESCHED.cbl",
+    "BANKMAIN.cbl",
+    "SHOPMAIN.cbl"
+  ],
+  "fix_program": "BANKMAIN.cbl",
+  "timeout_seconds": 30.0,
+  "targets": [
+    "gemini / gemini-3.5-flash-lite",
+    "groq / qwen/qwen3.8-27b",
+    "groq / openai/gpt-oss-120b",
+    "openrouter / baidu/ernie-5.5-flash-preview-20261110:free",
+    "openrouter / nvidia/nemotron-3.5-lightning-20260807:free",
+    "openrouter / cohere/north-mini-code-20260617:free",
+    "openrouter / nvidia/nemotron-3-ultra-550b-a55b-20260604:free",
+    "openrouter / google/gemma-4-31b-it-20260402:free"
+  ],
+  "not_run": {},
+  "baselines": [
+    {
+      "codebase": "bank",
+      "program": "FEESCHED.cbl",
+      "cobol_lines": 24,
+      "python_lines": 22,
+      "notes": 0,
+      "estimated_tokens": 1922,
+      "verified": true,
+      "diff_lines": 0
+    },
+    {
+      "codebase": "bank",
+      "program": "BANKMAIN.cbl",
+      "cobol_lines": 172,
+      "python_lines": 129,
+      "notes": 31,
+      "estimated_tokens": 10494,
+      "verified": false,
+      "diff_lines": 16
+    },
+    {
+      "codebase": "shop",
+      "program": "SHOPMAIN.cbl",
+      "cobol_lines": 41,
+      "python_lines": 29,
+      "notes": 0,
+      "estimated_tokens": 2164,
+      "verified": false,
+      "diff_lines": 2
+    }
+  ],
+  "attempts": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:09+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.34,
+      "prompt_tokens": 1072,
+      "completion_tokens": 336,
+      "total_tokens": 1408,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              9
+            ],
+            "python_lines": [
+              5
+            ],
+            "detail": "Both define the bank name as a text field with length 15.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "python_lines": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Working-storage numeric variables are correctly initialized using cobol_number with appropriate sizing.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "Display statements are correctly converted to print statements using display formatting and separator removal.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22,
+              23
+            ],
+            "python_lines": [
+              14,
+              15,
+              16,
+              17
+            ],
+            "detail": "MOVE and ADD operations on numeric fields are accurately replicated via cobol_number arithmetic.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18
+            ],
+            "detail": "STOP RUN is properly translated to a return statement inside main.",
+            "suggestion": null
+          }
+        ],
+        "concerns": []
+      },
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:12+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "Groq rate limit reached.",
+      "seconds": 0.18,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:14+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 1.6,
+      "prompt_tokens": 1050,
+      "completion_tokens": 586,
+      "total_tokens": 1636,
+      "attempts": null,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "python_lines": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "detail": "Initial data definitions are correctly mapped to cobol_text and cobol_number calls.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "python_lines": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "detail": "DISPLAY statements are correctly converted to print calls using display_number for numeric fields.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              23
+            ],
+            "python_lines": [
+              17
+            ],
+            "detail": "Final DISPLAY of WS‑TOTAL is correctly converted to a print with display_number.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              24
+            ],
+            "python_lines": [
+              18,
+              21,
+              22
+            ],
+            "detail": "STOP RUN is represented by returning from main and the usual __main__ guard.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              20,
+              21,
+              22
+            ],
+            "python_lines": [
+              14,
+              15,
+              16
+            ],
+            "detail": "The MOVE and ADD statements are implemented by recreating ws_total with cobol_number each time, but they wrap already‑wrapped cobol_number objects, which may double‑wrap and lose proper numeric semantics.",
+            "suggestion": "ws_total = ws_overdraft_fee\n    ws_total = cobol_number(ws_total + ws_monthly_fee, integers=4, decimals=0, signed=False)\n    ws_total = cobol_number(ws_total + ws_wire_fee, integers=4, decimals=0, signed=False)"
+          }
+        ]
+      },
+      "checks": []
+    },
+    {
+      "provider": "openrouter",
+      "model": "baidu/ernie-5.5-flash-preview-20261110:free",
+      "program": "FEESCHED.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:18+00:00",
+      "outcome": "429",
+      "status": 429,
+      "message": "The provider returned HTTP 429: Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_l...",
+      "seconds": 0.16,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "attempts": null,
+      "findings": null,
+      "checks": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "program": "BANKMAIN.cbl",
+      "run": 1,
+      "started": "2026-11-30T23:42:20+00:00",
+      "outcome": "ok",
+      "status": null,
+      "message": "",
+      "seconds": 3.17,
+      "prompt_tokens": 6587,
+      "completion_tokens": 1432,
+      "total_tokens": 8019,
+      "attempts": 1,
+      "findings": {
+        "matches": [
+          {
+            "cobol_lines": [
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77
+            ],
+            "python_lines": [
+              12,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40
+            ],
+            "detail": "Main program entry and paragraph execution flow match the COBOL structure.",
+            "suggestion": null
+          },
+          {
+            "cobol_lines": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149
+            ],
+            "python_lines": [
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103
+            ],
+            "detail": "The account search loop correctly iterates and updates the found flag.",
+            "suggestion": null
+          }
+        ],
+        "concerns": [
+          {
+            "cobol_lines": [
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91
+            ],
+            "python_lines": [
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52
+            ],
+            "detail": "File reading and table loading logic for accounts is unimplemented in the Python draft.",
+            "suggestion": "with open('accounts.dat', 'r') as f:\n    for line in f:\n        ws_account_count = cobol_number(ws_account_count + 1, integers=2, decimals=0, signed=False)\n        idx = int(ws_account_count) - 1\n        ws_account[idx]['acct_id'] = cobol_text(line[0:6], 6)\n        ws_account[idx]['acct_name'] = cobol_text(line[6:26], 20)\n        ws_account[idx]['acct_type'] = cobol_text(line[26:27], 1)\n        ws_account[idx]['acct_status'] = cobol_text(line[27:28], 1)\n        ws_account[idx]['acct_balance'] = cobol_number(line[28:39], integers=7, decimals=2, signed=True)\n        ws_account[idx]['acct_rate'] = cobol_number(line[39:43], integers=1, decimals=4, signed=False)"
+          },
+          {
+            "cobol_lines": [
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109
+            ],
+            "python_lines": [
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69
+            ],
+            "detail": "Transaction file reading and posting summary display are missing.",
+            "suggestion": "with open('transactions.dat', 'r') as f:\n    for line in f:\n        ws_transaction['txn_acct_id'] = cobol_text(line[0:6], 6)\n        ws_transaction['txn_type'] = cobol_text(line[6:7], 1)\n        ws_transaction['txn_amount'] = cobol_number(line[7:16], integers=7, decimals=2, signed=False)\n        post_one_transaction()\ncount_out_posted = display_number(ws_posted, integers=3, decimals=0, signed=False)\nprint(f'POSTED:   {count_out_posted}', sep='')\ncount_out_rejected = display_number(ws_rejected, integers=3, decimals=0, signed=False)\nprint(f'REJECTED: {count_out_rejected}', sep='')"
+          },
+          {
+            "cobol_lines": [
+              140
+            ],
+            "python_lines": [
+              95
+            ],
+            "detail": "Displaying the transaction line is missing in the Python code.",
+            "suggestion": "print(ws_txn_line['tl_acct_id'], ' ', ws_txn_line['tl_type'], ' ', ws_txn_line['tl_result'], sep='')"
+          },
+          {
+            "cobol_lines": [
+              167
+            ],
+            "python_lines": [
+              119
+            ],
+            "detail": "Displaying the statement line inside the loop is not implemented.",
+            "suggestion": "print(ws_statement_line['sl_acct_id'], ' ', ws_statement_line['sl_name'], ' ', ws_statement_line['sl_type'], ' ', ws_statement_line['sl_status'], sep='')"
+          },
+          {
+            "cobol_lines": [
+              169,
+              170,
+              171,
+              172
+            ],
+            "python_lines": [
+              121,
+              122,
+              123,
+              124
+            ],
+            "detail": "Printing total balance and total interest at the end of the statement is missing.",
+            "suggestion": "money_display = display_number(ws_total_balance, integers=9, decimals=2, signed=True)\nprint(f'TOTAL BALANCE:  {money_display}', sep='')\nmoney_display_int = display_number(ws_total_interest, integers=7, decimals=2, signed=True)\nprint(f'TOTAL INTEREST: {money_display_int}', sep='')"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "concern": 0,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 19,
+          "error": "Python exited with code 1.\nTraceback (most recent call last):\n  File \"/tmp/legacylift-run-sagehwpq/run/BANKMAIN.py\", line 127, in <module>\n    main()\n  File \"/tmp/legacylift-run-sagehwpq/run/BANKMA..."
+        },
+        {
+          "concern": 1,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nTraceback (most recent call last):\n  File \"/tmp/legacylift-run-w95ay6p7/run/BANKMAIN.py\", line 122, in <module>\n    main()\n  File \"/tmp/legacylift-run-w95ay6p7/run/BANKMA..."
+        },
+        {
+          "concern": 2,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 17,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 3,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 17,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": 4,
+          "applied": 1,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 18,
+          "error": "The outputs differ."
+        },
+        {
+          "concern": -1,
+          "applied": 5,
+          "skipped": 0,
+          "verified": false,
+          "diff_lines": 20,
+          "error": "Python exited with code 1.\nTraceback (most recent call last):\n  File \"/tmp/legacylift-run-x24gfwds/run/BANKMAIN.py\", line 120, in <module>\n    main()\n  File \"/tmp/legacylift-run-x24gfwds/run/BANKMA..."
+        }
+      ]
+    }
+  ],
+  "sessions": []
+}
