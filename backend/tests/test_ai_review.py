@@ -53,6 +53,9 @@ def test_request_parses_mocked_gemini_json():
         assert request.get_header("X-goog-api-key") == "secret-key"
         sent = json.loads(request.data.decode())
         assert "COBOL" in sent["contents"][0]["parts"][0]["text"]
+        concern = sent["generationConfig"]["responseSchema"]["properties"]["concerns"]["items"]
+        assert concern["properties"]["suggestion"] == {"type": "STRING"}
+        assert "suggestion" not in concern["required"]
         assert timeout == 5
         return FakeResponse()
 

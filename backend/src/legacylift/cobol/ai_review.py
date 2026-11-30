@@ -36,6 +36,7 @@ def _finding_schema() -> dict[str, object]:
             "cobol_lines": {"type": "ARRAY", "items": {"type": "INTEGER"}},
             "python_lines": {"type": "ARRAY", "items": {"type": "INTEGER"}},
             "detail": {"type": "STRING"},
+            "suggestion": {"type": "STRING"},
         },
         "required": ["cobol_lines", "python_lines", "detail"],
     }
