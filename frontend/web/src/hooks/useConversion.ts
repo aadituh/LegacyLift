@@ -1,4 +1,5 @@
 "use client";
+import { useRef } from "react";
 import * as api from "@/lib/api/projects";
 import { downloadFile } from "@/lib/api/client";
 import { saveText } from "@/lib/download";
@@ -6,10 +7,15 @@ import { buildAuditReportCsv, calledProgramReports } from "@/lib/audit-report";
 import { useWorkspace } from "./useWorkspace";
 import { readModelSelection } from "@/lib/model-selection";
 import { writeStored } from "@/lib/storage";
-import { pythonMap, sameLines, savedPython } from "@/lib/saved-python";
+import { pythonMap, savedPython } from "@/lib/saved-python";
+import { upsertDecision } from "@/lib/review-decisions";
 import type { ReviewDecision } from "@/types/api";
 export function useConversion() {
   const { state, setState, activeId, lock, revision } = useWorkspace();
+  const decisionsRef = useRef(state.decisions);
+  const reviewRef = useRef(state.review);
+  decisionsRef.current = state.decisions;
+  reviewRef.current = state.review;
   async function execute(
     kind: string,
     work: (id: string, version: number) => Promise<void>,
@@ -108,27 +114,23 @@ export function useConversion() {
     decision: ReviewDecision["decision"],
   ) =>
     execute("deciding", async (id, version) => {
-      let current: ReviewDecision[] = [];
-      setState((s) => {
-        current = s.decisions;
-        return s;
-      });
-      const next = [
-        ...current.filter(
-          (item) =>
-            item.python_name !== pythonName ||
-            !sameLines(item.python_lines, lines),
-        ),
-        { python_name: pythonName, python_lines: lines, decision },
-      ];
+      const next = upsertDecision(
+        decisionsRef.current,
+        reviewRef.current,
+        pythonName,
+        lines,
+        decision,
+      );
       const run = await api.decideReview(id, next);
       if (activeId.current !== id || revision.current !== version) return;
       const files = run.files ?? [];
+      const recorded = run.decisions ?? [];
+      decisionsRef.current = recorded;
       setState((s) => ({
         ...s,
         results: files,
         acceptedPython: pythonMap(files),
-        decisions: run.decisions ?? [],
+        decisions: recorded,
         status:
           decision === "approve"
             ? `Approved the suggestion in ${pythonName}.`
