@@ -6,6 +6,8 @@ import { buildAuditReportCsv, calledProgramReports } from "@/lib/audit-report";
 import { useWorkspace } from "./useWorkspace";
 import { readModelSelection } from "@/lib/model-selection";
 import { writeStored } from "@/lib/storage";
+import { pythonMap, sameLines, savedPython } from "@/lib/saved-python";
+import type { ReviewDecision } from "@/types/api";
 export function useConversion() {
   const { state, setState, activeId, lock, revision } = useWorkspace();
   async function execute(
@@ -46,6 +48,8 @@ export function useConversion() {
         ...s,
         results: [],
         originalPython: {},
+        acceptedPython: {},
+        decisions: [],
         runId: "",
         verification: null,
         review: null,
@@ -56,9 +60,9 @@ export function useConversion() {
       setState((s) => ({
         ...s,
         results: result.files,
-        originalPython: Object.fromEntries(
-          result.files.map((f) => [f.python_name, f.python]),
-        ),
+        originalPython: pythonMap(result.files),
+        acceptedPython: pythonMap(result.files),
+        decisions: [],
         runId: result.run_id,
         selectedIndex: 0,
         busy: "verifying",
@@ -98,6 +102,48 @@ export function useConversion() {
           status: `AI review ${review.status === "clear" ? "found no concerns" : `found ${review.files.reduce((n, f) => n + (f.concerns ?? []).length, 0)} concern(s)`}.`,
         }));
     });
+  const decideSuggestion = (
+    pythonName: string,
+    lines: number[],
+    decision: ReviewDecision["decision"],
+  ) =>
+    execute("deciding", async (id, version) => {
+      const next = [
+        ...state.decisions.filter(
+          (item) =>
+            item.python_name !== pythonName ||
+            !sameLines(item.python_lines, lines),
+        ),
+        { python_name: pythonName, python_lines: lines, decision },
+      ];
+      const run = await api.decideReview(id, next);
+      if (activeId.current !== id || revision.current !== version) return;
+      const files = run.files ?? [];
+      setState((s) => ({
+        ...s,
+        results: files,
+        acceptedPython: pythonMap(files),
+        decisions: run.decisions ?? [],
+        status:
+          decision === "approve"
+            ? `Approved the suggestion in ${pythonName}.`
+            : `Declined the suggestion in ${pythonName}. The rule-based lines stay.`,
+      }));
+    });
+  const restoreDraft = () =>
+    execute("restoring", async (id, version) => {
+      const run = await api.restoreReview(id);
+      if (activeId.current !== id || revision.current !== version) return;
+      const files = run.files ?? [];
+      setState((s) => ({
+        ...s,
+        results: files,
+        originalPython: pythonMap(files),
+        acceptedPython: pythonMap(files),
+        decisions: [],
+        status: "Restored the rule-based draft.",
+      }));
+    });
   const editPython = (text: string) =>
     setState((s) => ({
       ...s,
@@ -109,14 +155,18 @@ export function useConversion() {
     setState((s) => {
       const current = s.results[s.selectedIndex];
       if (!current) return s;
-      const original = s.originalPython[current.python_name];
-      if (typeof original !== "string") return s;
+      const saved = savedPython(
+        s.acceptedPython,
+        s.originalPython,
+        current.python_name,
+      );
+      if (typeof saved !== "string") return s;
       return {
         ...s,
         results: s.results.map((f, i) =>
-          i === s.selectedIndex ? { ...f, python: original } : f,
+          i === s.selectedIndex ? { ...f, python: saved } : f,
         ),
-        status: `Restored ${current.python_name} to the saved generated draft.`,
+        status: `Restored ${current.python_name} to the saved Python.`,
       };
     });
   const select = (selectedIndex: number) =>
@@ -159,18 +209,26 @@ export function useConversion() {
     convert,
     verify,
     reviewProject: review,
+    decideSuggestion,
+    restoreDraft,
     editPython,
     revertPython,
     select,
     downloadPython,
     downloadReport,
     edited: state.results.some(
-      (f) => f.python !== state.originalPython[f.python_name],
+      (f) =>
+        f.python !==
+        savedPython(state.acceptedPython, state.originalPython, f.python_name),
     ),
     selectedEdited: Boolean(
       state.results[state.selectedIndex] &&
       state.results[state.selectedIndex].python !==
-        state.originalPython[state.results[state.selectedIndex].python_name],
+        savedPython(
+          state.acceptedPython,
+          state.originalPython,
+          state.results[state.selectedIndex].python_name,
+        ),
     ),
   };
 }

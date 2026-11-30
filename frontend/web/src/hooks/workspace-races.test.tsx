@@ -39,6 +39,7 @@ function run(id: string, kind: Run["kind"]): Run {
     files: kind === "convert" ? [draft] : [],
     checks: [],
     reviews: [],
+    decisions: [],
     dependencies: [],
     unresolved: [],
     programs: [],

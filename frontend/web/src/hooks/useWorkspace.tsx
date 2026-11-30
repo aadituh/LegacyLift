@@ -11,17 +11,21 @@ import type {
   AnalyzeResponse,
   ConvertedFile,
   ProjectResponse,
+  ReviewDecision,
   RunSummary,
   VerifyResponse,
 } from "@/types/api";
 import * as api from "@/lib/api/projects";
 import { ApiError } from "@/lib/api/client";
 import { readStored } from "@/lib/storage";
+import { pythonMap } from "@/lib/saved-python";
 export interface WorkspaceState {
   project: ProjectResponse | null;
   analysis: AnalyzeResponse | null;
   results: ConvertedFile[];
   originalPython: Record<string, string>;
+  acceptedPython: Record<string, string>;
+  decisions: ReviewDecision[];
   runId: string;
   verification: VerifyResponse | null;
   review: AIReviewResponse | null;
@@ -46,6 +50,8 @@ export const emptyProject = {
   analysis: null,
   results: [],
   originalPython: {},
+  acceptedPython: {},
+  decisions: [],
   runId: "",
   verification: null,
   review: null,
@@ -146,12 +152,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             .reverse()
             .find((r) => r.kind === kind);
         const verify = newer("verify"),
-          review = newer("ai_review");
-        const [c, a, v, r] = await Promise.all([
+          review = newer("ai_review"),
+          human = newer("human_review");
+        const [c, a, v, r, h] = await Promise.all([
           convert ? api.getRun(id, convert.id) : null,
           analysis ? api.getRun(id, analysis.id) : null,
           verify ? api.getRun(id, verify.id) : null,
           review ? api.getRun(id, review.id) : null,
+          human ? api.getRun(id, human.id) : null,
         ]);
         if (activeId.current !== id || revision.current !== version) return;
         // Uploads/deletions do not create a run. Reject old drafts when the source inventory changed.
@@ -168,14 +176,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             (a && new Date(a.created_at ?? "") > new Date(c.created_at ?? ""))),
         );
         const files = stale ? [] : (c?.files ?? []);
+        const reviewed = !stale && h?.files?.length ? h.files : files;
         setState((s) => ({
           ...s,
           project,
           runs: history.runs,
-          results: files,
-          originalPython: Object.fromEntries(
-            files.map((f) => [f.python_name, f.python]),
-          ),
+          results: reviewed,
+          originalPython: pythonMap(files),
+          acceptedPython: pythonMap(reviewed),
+          decisions: !stale && h ? (h.decisions ?? []) : [],
           runId: stale ? "" : (c?.id ?? ""),
           analysis: a
             ? {
@@ -215,9 +224,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
                   status: r.status,
                   model: "",
                   files: r.reviews,
+                  provider: "",
+                  routing_note: "",
                 }
               : null,
-          status: `Opened "${project.name}"${files.length ? " with the saved Python." : ". Convert it to see the Python."}`,
+          status: `Opened "${project.name}"${reviewed.length ? " with the saved Python." : ". Convert it to see the Python."}`,
         }));
         if (!a && project.files.length) await analyze(project);
       } catch (e) {

@@ -141,7 +141,7 @@ export function ReadingGuide() {
                     ],
                     [
                       "Keep draft status honest",
-                      "Not compared means execution was unavailable. Verification and AI review refer to the saved generated draft; local Python edits are included in downloads but have not been re-verified.",
+                      "Not compared means execution was unavailable. Verification runs the reviewed Python after an approval; otherwise it uses the saved generated draft. Unsaved local Python edits are included in downloads but have not been re-verified.",
                     ],
                   ].map(([title, text]) => (
                     <div key={title}>

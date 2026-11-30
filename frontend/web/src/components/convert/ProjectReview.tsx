@@ -60,8 +60,9 @@ export function ProjectReview({
             </div>
             <div className="reverify">
               <p className="hint">
-                Verification compares the saved generated draft using your
-                project’s test data.
+                {c.decisions.length
+                  ? "Verification runs the reviewed Python using your project’s test data."
+                  : "Verification compares the saved generated draft using your project’s test data."}
               </p>
               <Button
                 size="sm"
@@ -79,6 +80,10 @@ export function ProjectReview({
         review={c.review}
         isReviewing={c.busy === "reviewing"}
         fileName={source?.name}
+        decisions={c.decisions}
+        disabled={!c.ready || Boolean(c.busy)}
+        onDecide={c.decideSuggestion}
+        onRestoreDraft={c.restoreDraft}
       />
     </div>
   );
