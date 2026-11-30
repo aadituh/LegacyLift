@@ -10,6 +10,7 @@ from legacylift.cobol.ai_review import (
     ProgramFindings,
     _parse_findings,
     build_prompt,
+    drop_unsafe_suggestions,
     request_gemini_review,
 )
 from legacylift.errors import AIReviewError
@@ -197,6 +198,74 @@ def test_sample_program_route_returns_matches_concerns_and_lines(tmp_path, monke
     saved = client.get(f"{project}/runs/{body['run_id']}").json()
     assert saved["kind"] == "ai_review"
     assert saved["reviews"] == body["files"]
+
+
+def test_drop_unsafe_suggestions_keeps_an_in_range_fix():
+    findings = ProgramFindings(
+        matches=[],
+        concerns=[
+            LineFinding(
+                cobol_lines=[1],
+                python_lines=[1],
+                detail="Print it.",
+                suggestion="print(1)",
+            ),
+            LineFinding(
+                cobol_lines=[2],
+                python_lines=[9],
+                detail="Past the end.",
+                suggestion="print(9)",
+            ),
+            LineFinding(
+                cobol_lines=[3],
+                python_lines=[],
+                detail="No line.",
+                suggestion="print(0)",
+            ),
+        ],
+    )
+    kept = drop_unsafe_suggestions(findings, "print(1)\nprint(2)\n")
+    assert kept.concerns[0].suggestion == "print(1)"
+    assert kept.concerns[1].suggestion is None
+    assert kept.concerns[1].detail == "Past the end."
+    assert kept.concerns[2].suggestion is None
+    assert findings.concerns[1].suggestion == "print(9)"
+
+
+def test_review_drops_a_suggestion_outside_the_python_file(tmp_path, monkeypatch):
+    client = make_client(tmp_path, gemini_api_key="test-key")
+    created = client.post("/api/projects", json={"name": "Hello"}).json()
+    project = f"/api/projects/{created['id']}"
+    client.post(f"{project}/files", files=[("files", ("hello.cbl", HELLO))])
+    converted = client.post(f"{project}/convert").json()
+    original = converted["files"][0]["python"]
+
+    monkeypatch.setattr(
+        "legacylift.services.projects.request_gemini_review",
+        lambda *args, **kwargs: ProgramFindings(
+            matches=[],
+            concerns=[
+                LineFinding(
+                    cobol_lines=[9],
+                    python_lines=[1],
+                    detail="Use the first line.",
+                    suggestion="print('kept')",
+                ),
+                LineFinding(
+                    cobol_lines=[10],
+                    python_lines=[10_000],
+                    detail="That line is not in the file.",
+                    suggestion="print('dropped')",
+                ),
+            ],
+        ),
+    )
+    concerns = client.post(f"{project}/ai-review").json()["files"][0]["concerns"]
+    assert concerns[0]["suggestion"] == "print('kept')"
+    assert concerns[1]["suggestion"] is None
+    assert concerns[1]["detail"] == "That line is not in the file."
+    saved = client.get(f"{project}/runs/{converted['run_id']}").json()
+    assert saved["files"][0]["python"] == original
 
 
 def test_clear_review_when_the_model_reports_no_concerns(tmp_path, monkeypatch):

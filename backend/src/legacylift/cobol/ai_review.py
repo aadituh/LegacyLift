@@ -60,6 +60,30 @@ class ProgramFindings(BaseModel):
     concerns: list[LineFinding]
 
 
+def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
+    """Clear a suggestion whose Python lines are missing or outside the file.
+
+    The concern and its ``detail`` stay. The generated Python is not changed.
+    """
+    line_count = len(python_source.splitlines())
+    return findings.model_copy(
+        update={
+            "matches": [_without_unsafe_suggestion(item, line_count) for item in findings.matches],
+            "concerns": [
+                _without_unsafe_suggestion(item, line_count) for item in findings.concerns
+            ],
+        }
+    )
+
+
+def _without_unsafe_suggestion(finding: LineFinding, line_count: int) -> LineFinding:
+    """Return ``finding`` with ``suggestion`` cleared when its lines do not fit."""
+    lines = finding.python_lines
+    if finding.suggestion is None or (lines and all(1 <= number <= line_count for number in lines)):
+        return finding
+    return finding.model_copy(update={"suggestion": None})
+
+
 def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
     """Build the review prompt from the COBOL, the Python, and the review notes.
 
