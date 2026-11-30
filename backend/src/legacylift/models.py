@@ -326,8 +326,8 @@ class Project(BaseModel):
         runs: Steps run so far, oldest first.
         files_added: How many files were ever added, including deleted ones.
             The next file's ID is this plus one. Saved, but not sent to clients.
-        owner_id: Neon Auth user id (``neon_auth."user".id``), or ``None`` when
-            the project was created without a Neon token.
+        owner_id: Signed-in account id (``neon_auth."user".id`` or ``users.id``),
+            or ``None`` when the project was created without a token.
     """
 
     id: str
