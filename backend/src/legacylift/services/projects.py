@@ -721,16 +721,10 @@ class ProjectService:
         ]
         return reviewed[-1] if reviewed else latest
 
-    def _prior_human_review_decisions(
-        self, project: Project, draft: Run
-    ) -> list[ReviewDecision]:
+    def _prior_human_review_decisions(self, project: Project, draft: Run) -> list[ReviewDecision]:
         """Return decisions from the latest human review saved after ``draft``."""
         index = project.runs.index(draft)
-        reviews = [
-            run
-            for run in project.runs[index + 1 :]
-            if run.kind == RunKind.HUMAN_REVIEW
-        ]
+        reviews = [run for run in project.runs[index + 1 :] if run.kind == RunKind.HUMAN_REVIEW]
         return list(reviews[-1].decisions) if reviews else []
 
     def _ai_review_after(self, project: Project, draft: Run) -> Run:

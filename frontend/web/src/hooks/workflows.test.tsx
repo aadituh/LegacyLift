@@ -122,9 +122,9 @@ describe("workspace workflows", () => {
     const review = {
       ...run("4", "ai_review"),
       status: "clear" as const,
-    reviews: [],
-    decisions: [],
-  };
+      reviews: [],
+      decisions: [],
+    };
     vi.mocked(api.listRuns).mockResolvedValue({
       project_id: "1",
       runs: [analyze, convert, verify, review],

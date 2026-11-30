@@ -27,7 +27,9 @@ export function SuggestionBlocks({
           </p>
         )
       )}
-      <p className="hint">Suggested replacement (indented like the rule-based lines)</p>
+      <p className="hint">
+        Suggested replacement (indented like the rule-based lines)
+      </p>
       <pre className="suggestion-code">
         {appliedSuggestion(draft, lines, suggestion)}
       </pre>

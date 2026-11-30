@@ -115,124 +115,125 @@ export function ReviewNotes({
                   (_, i) => suggestions[placeOffset + i],
                 );
                 return (
-                <details
-                  key={group.title}
-                  className="review-group"
-                  open={openGroups[group.title] ?? suggested}
-                  onToggle={(event) => {
-                    const isOpen = event.currentTarget.open;
-                    setOpenGroups((prev) => ({
-                      ...prev,
-                      [group.title]: isOpen,
-                    }));
-                  }}
-                >
-                  <summary>
-                    <AlertTriangle size={17} aria-hidden="true" /> {group.title}{" "}
-                    <span className="count-pill">{group.notes.length}</span>
-                  </summary>
-                  <p className="hint">{group.guide}</p>
-                  <ul>
-                    {group.notes.map((note, i) => {
-                      const location = locate(note.text);
-                      const finding = suggestions[placeOffset + i];
-                      const choice = finding
-                        ? decisions.find(
-                            (item) =>
-                              item.python_name === pythonName &&
-                              sameLines(
-                                item.python_lines,
-                                finding.python_lines,
-                              ),
-                          )
-                        : undefined;
-                      return (
-                        <li key={i}>
-                          <div className="review-note-main">
-                            <code>
-                              {note.text.replace(/^Line\s+\d+\s*:\s*/i, "")}
-                            </code>
-                            <span className="hint">
-                              {note.line
-                                ? `Converter line ${note.line}`
-                                : "Converter diagnostic"}
-                            </span>
-                          </div>
-                          {location ? (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                if (location.file.id === source?.id)
-                                  onJumpLine(location.line, note.line);
-                                else {
-                                  setPreview(location);
-                                  dialog.current?.showModal();
-                                }
-                              }}
-                            >
-                              {location.file.id === source?.id
-                                ? `View source line ${location.line}`
-                                : `View ${location.file.name}, line ${location.line}`}
-                            </Button>
-                          ) : (
-                            <span className="hint">
-                              Locate this statement in the source; an exact
-                              original location is unavailable.
-                            </span>
-                          )}
-                          {finding?.suggestion && (
-                            <div className="review-note-suggestion">
-                              <SuggestionBlocks
-                                draft={python}
-                                lines={finding.python_lines}
-                                suggestion={finding.suggestion}
-                              />
-                              {onDecide && (
-                                <div className="suggestion-actions">
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={disabled}
-                                    onClick={() =>
-                                      onDecide(
-                                        pythonName,
-                                        finding.python_lines ?? [],
-                                        "approve",
-                                      )
-                                    }
-                                  >
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={disabled}
-                                    onClick={() =>
-                                      onDecide(
-                                        pythonName,
-                                        finding.python_lines ?? [],
-                                        "decline",
-                                      )
-                                    }
-                                  >
-                                    Decline
-                                  </Button>
-                                  {choice && (
-                                    <span className="hint">
-                                      {choice.decision === "approve"
-                                        ? "In the Python"
-                                        : "Rule-based line kept"}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
+                  <details
+                    key={group.title}
+                    className="review-group"
+                    open={openGroups[group.title] ?? suggested}
+                    onToggle={(event) => {
+                      const isOpen = event.currentTarget.open;
+                      setOpenGroups((prev) => ({
+                        ...prev,
+                        [group.title]: isOpen,
+                      }));
+                    }}
+                  >
+                    <summary>
+                      <AlertTriangle size={17} aria-hidden="true" />{" "}
+                      {group.title}{" "}
+                      <span className="count-pill">{group.notes.length}</span>
+                    </summary>
+                    <p className="hint">{group.guide}</p>
+                    <ul>
+                      {group.notes.map((note, i) => {
+                        const location = locate(note.text);
+                        const finding = suggestions[placeOffset + i];
+                        const choice = finding
+                          ? decisions.find(
+                              (item) =>
+                                item.python_name === pythonName &&
+                                sameLines(
+                                  item.python_lines,
+                                  finding.python_lines,
+                                ),
+                            )
+                          : undefined;
+                        return (
+                          <li key={i}>
+                            <div className="review-note-main">
+                              <code>
+                                {note.text.replace(/^Line\s+\d+\s*:\s*/i, "")}
+                              </code>
+                              <span className="hint">
+                                {note.line
+                                  ? `Converter line ${note.line}`
+                                  : "Converter diagnostic"}
+                              </span>
                             </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </details>
+                            {location ? (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  if (location.file.id === source?.id)
+                                    onJumpLine(location.line, note.line);
+                                  else {
+                                    setPreview(location);
+                                    dialog.current?.showModal();
+                                  }
+                                }}
+                              >
+                                {location.file.id === source?.id
+                                  ? `View source line ${location.line}`
+                                  : `View ${location.file.name}, line ${location.line}`}
+                              </Button>
+                            ) : (
+                              <span className="hint">
+                                Locate this statement in the source; an exact
+                                original location is unavailable.
+                              </span>
+                            )}
+                            {finding?.suggestion && (
+                              <div className="review-note-suggestion">
+                                <SuggestionBlocks
+                                  draft={python}
+                                  lines={finding.python_lines}
+                                  suggestion={finding.suggestion}
+                                />
+                                {onDecide && (
+                                  <div className="suggestion-actions">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={disabled}
+                                      onClick={() =>
+                                        onDecide(
+                                          pythonName,
+                                          finding.python_lines ?? [],
+                                          "approve",
+                                        )
+                                      }
+                                    >
+                                      Approve
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={disabled}
+                                      onClick={() =>
+                                        onDecide(
+                                          pythonName,
+                                          finding.python_lines ?? [],
+                                          "decline",
+                                        )
+                                      }
+                                    >
+                                      Decline
+                                    </Button>
+                                    {choice && (
+                                      <span className="hint">
+                                        {choice.decision === "approve"
+                                          ? "In the Python"
+                                          : "Rule-based line kept"}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
                 );
               })}
             </div>

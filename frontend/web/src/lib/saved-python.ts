@@ -12,7 +12,9 @@ export function savedPython(
 export function pythonMap(
   files: { python_name: string; python: string }[],
 ): Record<string, string> {
-  return Object.fromEntries(files.map((file) => [file.python_name, file.python]));
+  return Object.fromEntries(
+    files.map((file) => [file.python_name, file.python]),
+  );
 }
 
 export function sameLines(left: number[] = [], right: number[] = []) {
