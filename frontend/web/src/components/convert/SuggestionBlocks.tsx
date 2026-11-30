@@ -1,5 +1,5 @@
 import { formatLineList } from "@/lib/format";
-import { pythonAtLines } from "@/lib/saved-python";
+import { appliedSuggestion, pythonAtLines } from "@/lib/saved-python";
 
 export function SuggestionBlocks({
   draft,
@@ -27,8 +27,10 @@ export function SuggestionBlocks({
           </p>
         )
       )}
-      <p className="hint">Suggested replacement</p>
-      <pre className="suggestion-code">{suggestion}</pre>
+      <p className="hint">Suggested replacement (indented like the rule-based lines)</p>
+      <pre className="suggestion-code">
+        {appliedSuggestion(draft, lines, suggestion)}
+      </pre>
     </>
   );
 }
