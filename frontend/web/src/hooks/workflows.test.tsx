@@ -344,4 +344,64 @@ describe("workspace workflows", () => {
     expect(convertFiles).toHaveBeenCalledWith([file]);
     expect(result.current.b.batchResults[0].python_name).toBe("BANK.py");
   });
+  it("clears stale verification on approve and keeps convert across re-analyze on reload", async () => {
+    const convertRun = run("1", "convert");
+    const verifyBefore = {
+      ...run("2", "verify"),
+      status: "mismatch" as const,
+      checks: [
+        {
+          source_name: "BANK.cbl",
+          python_name: "BANK.py",
+          equivalent: false,
+          cobol_stdout: "A\n",
+          python_stdout: "B\n",
+          diff: "-A\n+B",
+          error: "diff",
+        },
+      ],
+    };
+    const humanRun = {
+      ...run("3", "human_review"),
+      files: [{ ...draft, python: "print('fee')" }],
+      decisions: [],
+    };
+    const analyzeAfter = run("4", "analyze");
+    vi.mocked(api.listRuns).mockResolvedValue({
+      project_id: "1",
+      runs: [convertRun, verifyBefore, humanRun, analyzeAfter],
+    });
+    vi.mocked(api.getRun).mockImplementation(async (_id, id) => {
+      return [convertRun, verifyBefore, humanRun, analyzeAfter].find(
+        (item) => item.id === id,
+      )!;
+    });
+    const { result } = renderHook(
+      () => ({ c: useConversion(), w: useWorkspace() }),
+      { wrapper },
+    );
+    await act(() => result.current.w.loadProject("1"));
+    expect(result.current.w.state.results[0]?.python).toBe("print('fee')");
+    expect(result.current.w.state.verification).toBeNull();
+
+    vi.mocked(api.decideReview).mockResolvedValue(humanRun);
+    act(() =>
+      result.current.w.setState((s) => ({
+        ...s,
+        ready: true,
+        verification: {
+          project_id: "1",
+          run_id: "2",
+          status: "mismatch",
+          passed: false,
+          note: "diff",
+          files: verifyBefore.checks,
+        },
+      })),
+    );
+    await act(() =>
+      result.current.c.decideSuggestion("BANK.py", [1], "approve"),
+    );
+    expect(result.current.c.verification).toBeNull();
+  });
 });
