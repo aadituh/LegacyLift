@@ -55,6 +55,8 @@ export function useConversion() {
         throw new Error(
           "Upload a COBOL program before converting this project.",
         );
+      decisionsRef.current = [];
+      reviewRef.current = null;
       setState((s) => ({
         ...s,
         results: [],
@@ -106,12 +108,14 @@ export function useConversion() {
   const review = () =>
     execute("reviewing", async (id, version) => {
       const review = await api.reviewProject(id, readModelSelection());
-      if (activeId.current === id && revision.current === version)
+      if (activeId.current === id && revision.current === version) {
+        reviewRef.current = review;
         setState((s) => ({
           ...s,
           review,
           status: `AI review ${review.status === "clear" ? "found no concerns" : `found ${review.files.reduce((n, f) => n + (f.concerns ?? []).length, 0)} concern(s)`}.`,
         }));
+      }
     });
   const decideSuggestion = (
     pythonName: string,
@@ -136,6 +140,7 @@ export function useConversion() {
         results: files,
         acceptedPython: pythonMap(files),
         decisions: recorded,
+        verification: null,
         status:
           decision === "approve"
             ? `Approved the suggestion in ${pythonName}.`
@@ -147,12 +152,14 @@ export function useConversion() {
       const run = await api.restoreReview(id);
       if (activeId.current !== id || revision.current !== version) return;
       const files = run.files ?? [];
+      decisionsRef.current = [];
       setState((s) => ({
         ...s,
         results: files,
         originalPython: pythonMap(files),
         acceptedPython: pythonMap(files),
         decisions: [],
+        verification: null,
         status: "Restored the rule-based draft.",
       }));
     });
