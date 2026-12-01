@@ -4,6 +4,9 @@
 in one request. ``request_gemini_review`` posts that prompt and returns
 matches and concerns with the line numbers they refer to. The route and the
 tests call these functions; tests replace ``request_gemini_review``.
+``send_gemini_review`` is the same call that also returns the token counts
+Gemini reported and how many attempts it took; the provider evaluation
+(``legacylift.ai_review_eval``) uses it.
 
 The model is Gemini 2.5 Flash: it follows a JSON schema and is fast enough
 for a per-program review. The API key is passed in a header and is not written
@@ -15,6 +18,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from typing import cast
 
 from pydantic import BaseModel, ValidationError
@@ -58,6 +62,25 @@ class ProgramFindings(BaseModel):
 
     matches: list[LineFinding]
     concerns: list[LineFinding]
+
+
+@dataclass(frozen=True)
+class GeminiReview:
+    """One Gemini review with the usage Gemini reported.
+
+    Attributes:
+        findings: The matches and concerns.
+        prompt_tokens: ``usageMetadata.promptTokenCount``, if reported.
+        completion_tokens: ``usageMetadata.candidatesTokenCount``, if reported.
+        total_tokens: ``usageMetadata.totalTokenCount``, if reported.
+        attempts: ``2`` when a first HTTP 503 was retried, otherwise ``1``.
+    """
+
+    findings: ProgramFindings
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    attempts: int = 1
 
 
 def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
@@ -137,6 +160,26 @@ def request_gemini_review(prompt: str, *, api_key: str, timeout: float) -> Progr
     Raises:
         AIReviewError: The request failed, timed out, or was not the expected JSON.
     """
+    return send_gemini_review(prompt, api_key=api_key, timeout=timeout).findings
+
+
+def send_gemini_review(prompt: str, *, api_key: str, timeout: float) -> GeminiReview:
+    """Send ``prompt`` to Gemini; return the review, token counts, and attempts.
+
+    A first HTTP 503 is retried once after two seconds.
+
+    Args:
+        prompt: Text from ``build_prompt``.
+        api_key: Gemini API key. Sent as a header, not in the URL.
+        timeout: Seconds to wait for each attempt.
+
+    Returns:
+        The findings and the ``usageMetadata`` counts Gemini sent.
+
+    Raises:
+        AIReviewError: The request failed, timed out, or was not the expected JSON.
+            The underlying ``HTTPError`` or ``TimeoutError`` is its ``__cause__``.
+    """
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -169,7 +212,14 @@ def request_gemini_review(prompt: str, *, api_key: str, timeout: float) -> Progr
             raise AIReviewError(message) from error
         except urllib.error.URLError as error:
             raise AIReviewError("The AI review could not reach Gemini.") from error
-        return _parse_model_response(raw)
+        findings, usage = _parse_model_response(raw)
+        return GeminiReview(
+            findings=findings,
+            prompt_tokens=usage.get("promptTokenCount"),
+            completion_tokens=usage.get("candidatesTokenCount"),
+            total_tokens=usage.get("totalTokenCount"),
+            attempts=attempt,
+        )
     raise AIReviewError("Gemini rejected the AI review request.")
 
 
@@ -203,13 +253,25 @@ def _numbered(source: str) -> str:
     return "\n".join(f"{number}|{line}" for number, line in enumerate(source.splitlines(), start=1))
 
 
-def _parse_model_response(raw: str) -> ProgramFindings:
-    """Read Gemini's HTTP body and validate the review JSON."""
+def _parse_model_response(raw: str) -> tuple[ProgramFindings, dict[str, int]]:
+    """Read Gemini's HTTP body; return the validated review and its token counts."""
     try:
         payload = cast(object, json.loads(raw))
     except json.JSONDecodeError as error:
         raise AIReviewError("Gemini returned a review that was not the expected JSON.") from error
-    return _parse_findings(_review_text(payload))
+    return _parse_findings(_review_text(payload)), _usage_counts(payload)
+
+
+def _usage_counts(payload: object) -> dict[str, int]:
+    """Return the integer fields of Gemini's ``usageMetadata``, or ``{}``."""
+    usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
+    if not isinstance(usage, dict):
+        return {}
+    return {
+        str(key): value
+        for key, value in usage.items()
+        if isinstance(value, int) and not isinstance(value, bool)
+    }
 
 
 def _review_text(payload: object) -> str:

@@ -106,6 +106,7 @@ src/legacylift/
 ├── neon_store.py     NeonProjectStore: the same methods on Neon PostgreSQL
 ├── dependencies.py   ProjectServiceDep; ProjectDep (loads the project or 404)
 ├── sample_data.py    files for the demo project
+├── ai_review_eval.py AI review on each provider and model (docs/evaluation.md, issue #199)
 ├── data/             sample COBOL bank (programs, copybooks, .dat files)
 ├── routers/          HTTP only: auth.py, convert.py, projects.py
 ├── responses.py      `.py` download responses
@@ -189,6 +190,14 @@ On Render: a Docker web service with Dockerfile path `backend/runner.Dockerfile`
 
 ```bash
 docker compose run --rm --no-deps -v ./backend:/backend runner python /backend/scripts/record_cobol_output.py
+```
+
+### AI review evaluation
+
+`python -m legacylift.ai_review_eval` sends the same programs to every model in the AI review picker, the same number of times, with no fallback. It records successes, errors (503, 429, timeout), time, and tokens, and verifies each suggestion on `BANKMAIN.cbl`. The results and how to run it are in [`docs/evaluation.md`](../docs/evaluation.md). From the repository root, with the keys in the root `.env`:
+
+```bash
+docker compose run --rm -v ./docs:/app/docs api python -m legacylift.ai_review_eval
 ```
 
 Tests are in [`tests/`](tests/); pytest also runs the examples in docstrings. The Gemini call is mocked in tests.
