@@ -98,7 +98,10 @@ export function ProjectReview({
         decisions={c.decisions}
         disabled={!c.ready || Boolean(c.busy)}
         onDecide={c.decideSuggestion}
-        onRestoreDraft={c.restoreDraft}
+        onRestoreDraft={
+          current ? () => c.restoreDraft(current.python_name) : undefined
+        }
+        onRestoreAllDrafts={c.restoreAllDrafts}
       />
     </div>
   );

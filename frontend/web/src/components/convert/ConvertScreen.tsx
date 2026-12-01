@@ -198,6 +198,9 @@ export function ConvertScreen() {
               dependencies={c.analysis?.dependencies ?? []}
               notes={ruleNotesFromDrafts(c.results)}
               findings={findingsFromReview(c.review, c.decisions)}
+              onVerify={c.verify}
+              verifyDisabled={!c.ready || Boolean(c.busy)}
+              onDownloadSnapshot={c.downloadReportSnapshot}
             />
           ) : (
             <>
@@ -244,7 +247,11 @@ export function ConvertScreen() {
                     reviewed={fileReviewed}
                     onEditPython={c.editPython}
                     onRevertPython={c.revertPython}
-                    onRestoreDraft={fileReviewed ? c.restoreDraft : undefined}
+                    onRestoreDraft={
+                      fileReviewed && current
+                        ? () => c.restoreDraft(current.python_name)
+                        : undefined
+                    }
                     view={view}
                   />
                   <div className="file-review-summary">

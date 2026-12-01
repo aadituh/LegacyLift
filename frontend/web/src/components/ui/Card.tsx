@@ -7,7 +7,7 @@ export function Card({
   className = "",
   level = 2,
 }: {
-  title?: string;
+  title?: ReactNode;
   eyebrow?: string;
   actions?: ReactNode;
   children: ReactNode;

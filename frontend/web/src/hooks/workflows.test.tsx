@@ -404,4 +404,116 @@ describe("workspace workflows", () => {
     );
     expect(result.current.c.verification).toBeNull();
   });
+  it("restores one file and keeps another file's approval", async () => {
+    const restored = {
+      ...run("5", "human_review"),
+      files: [draft],
+      decisions: [],
+    };
+    const reapplied = {
+      ...run("6", "human_review"),
+      files: [{ ...draft, python: "print('fee approved')" }],
+      decisions: [
+        {
+          python_name: "FEE.py",
+          python_lines: [2],
+          decision: "approve" as const,
+        },
+      ],
+    };
+    vi.mocked(api.restoreReview).mockResolvedValue(restored);
+    vi.mocked(api.decideReview).mockResolvedValue(reapplied);
+    const { result } = renderHook(
+      () => ({ c: useConversion(), w: useWorkspace() }),
+      { wrapper },
+    );
+    act(() => result.current.w.setState((s) => ({ ...s, ready: true })));
+    await act(() => result.current.w.loadProject("1"));
+    act(() =>
+      result.current.w.setState((s) => ({
+        ...s,
+        decisions: [
+          { python_name: "BANK.py", python_lines: [1], decision: "approve" },
+          { python_name: "FEE.py", python_lines: [2], decision: "approve" },
+        ],
+      })),
+    );
+    await act(() => result.current.c.restoreDraft("BANK.py"));
+    expect(api.restoreReview).toHaveBeenCalledWith("1");
+    expect(api.decideReview).toHaveBeenCalledWith("1", [
+      { python_name: "FEE.py", python_lines: [2], decision: "approve" },
+    ]);
+    expect(result.current.c.decisions).toEqual(reapplied.decisions);
+    expect(result.current.c.results[0]?.python).toBe("print('fee approved')");
+    expect(result.current.c.verification).toBeNull();
+  });
+  it("restores the only reviewed file without recording decisions again", async () => {
+    const restored = {
+      ...run("5", "human_review"),
+      files: [draft],
+      decisions: [],
+    };
+    vi.mocked(api.restoreReview).mockResolvedValue(restored);
+    const { result } = renderHook(
+      () => ({ c: useConversion(), w: useWorkspace() }),
+      { wrapper },
+    );
+    act(() => result.current.w.setState((s) => ({ ...s, ready: true })));
+    await act(() => result.current.w.loadProject("1"));
+    act(() =>
+      result.current.w.setState((s) => ({
+        ...s,
+        originalPython: { "BANK.py": draft.python },
+        decisions: [
+          { python_name: "BANK.py", python_lines: [1], decision: "approve" },
+        ],
+        verification: {
+          project_id: "1",
+          run_id: "2",
+          status: "mismatch",
+          passed: false,
+          note: "diff",
+          files: [],
+        },
+      })),
+    );
+    await act(() => result.current.c.restoreDraft("BANK.py"));
+    expect(api.restoreReview).toHaveBeenCalledWith("1");
+    expect(api.decideReview).not.toHaveBeenCalled();
+    expect(result.current.c.decisions).toEqual([]);
+    expect(result.current.c.originalPython["BANK.py"]).toBe(draft.python);
+    expect(result.current.c.verification).toBeNull();
+  });
+  it("restores every file and clears every approval", async () => {
+    const restored = {
+      ...run("5", "human_review"),
+      files: [draft],
+      decisions: [],
+    };
+    vi.mocked(api.restoreReview).mockResolvedValue(restored);
+    const { result } = renderHook(
+      () => ({ c: useConversion(), w: useWorkspace() }),
+      { wrapper },
+    );
+    act(() => result.current.w.setState((s) => ({ ...s, ready: true })));
+    await act(() => result.current.w.loadProject("1"));
+    act(() =>
+      result.current.w.setState((s) => ({
+        ...s,
+        originalPython: { "BANK.py": "print('approved')" },
+        decisions: [
+          { python_name: "BANK.py", python_lines: [1], decision: "approve" },
+          { python_name: "FEE.py", python_lines: [2], decision: "approve" },
+        ],
+      })),
+    );
+    await act(() => result.current.c.restoreAllDrafts());
+    expect(api.restoreReview).toHaveBeenCalledWith("1");
+    expect(api.decideReview).not.toHaveBeenCalled();
+    expect(result.current.c.decisions).toEqual([]);
+    expect(result.current.c.originalPython["BANK.py"]).toBe(draft.python);
+    expect(result.current.c.status).toBe(
+      "Restored the rule-based drafts for every file.",
+    );
+  });
 });

@@ -38,6 +38,15 @@ export function ExportPreview({
 }) {
   const findings = findingsFromReview(review, decisions);
   const [view, setView] = useState<View>("python");
+  const report = (
+    <AuditReport
+      verification={verification}
+      isVerifying={false}
+      dependencies={analysis?.dependencies ?? []}
+      notes={notes}
+      findings={findings}
+    />
+  );
   return (
     <section id="export-preview" className="export-preview">
       <Card
@@ -64,13 +73,7 @@ export function ExportPreview({
         </p>
         {view === "report" ? (
           <>
-            <AuditReport
-              verification={verification}
-              isVerifying={false}
-              dependencies={analysis?.dependencies ?? []}
-              notes={notes}
-              findings={findings}
-            />
+            {report}
             {verification && (
               <details>
                 <summary>Preview audit-report.csv</summary>

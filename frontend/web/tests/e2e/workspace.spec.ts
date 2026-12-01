@@ -1112,7 +1112,7 @@ test("approve one suggestion, decline another, download, reload, and restore", a
   ).toBeVisible();
   expect(await copyCode(page)).toContain("print('approved-fee')");
   await page
-    .getByRole("button", { name: "Restore draft", exact: true })
+    .getByRole("button", { name: "Restore selected draft", exact: true })
     .first()
     .click();
   await expect(page.getByText("In the Python", { exact: true })).toHaveCount(0);
