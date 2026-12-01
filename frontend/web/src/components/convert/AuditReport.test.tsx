@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import type { VerifyResponse } from "@/types/api";
 import { AuditReport } from "./AuditReport";
 
@@ -108,4 +108,40 @@ it("groups rule notes and AI findings by program", () => {
   expect(screen.getAllByText("Declined")).toHaveLength(2);
   expect(screen.getByText("accounts = open_input()")).toBeTruthy();
   expect(screen.getByText("Line 8: OPEN INPUT")).toBeTruthy();
+});
+
+it("keeps notes and approvals when verification was cleared", () => {
+  const onVerify = vi.fn();
+  render(
+    <AuditReport
+      verification={null}
+      isVerifying={false}
+      dependencies={[]}
+      notes={[{ program: "MAIN.cbl", note: "Line 4: STOP RUN" }]}
+      onVerify={onVerify}
+      findings={[
+        {
+          file: "MAIN.cbl",
+          lines: "COBOL 4",
+          note: "STOP RUN is kept.",
+          decision: "approved",
+          suggestion: "raise SystemExit",
+        },
+      ]}
+    />,
+  );
+  expect(
+    screen.getByText(
+      "Run verification again to include the COBOL and Python output.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Run verification again" }),
+  );
+  expect(onVerify).toHaveBeenCalledOnce();
+  expect(screen.getByText("Line 4: STOP RUN")).toBeTruthy();
+  expect(screen.getAllByText("Approved")).toHaveLength(2);
+  expect(
+    screen.queryByText("Convert this project before viewing the report."),
+  ).toBeNull();
 });
