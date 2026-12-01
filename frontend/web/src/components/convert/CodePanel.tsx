@@ -228,15 +228,15 @@ export function CodePanel({
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Restore the rule-based draft? Approved suggestions will be removed from the Python.",
+                          "Restore the rule-based draft for the selected file? Approved suggestions in this file will be removed.",
                         )
                       )
                         onRestoreDraft();
                     }}
-                    aria-label="Restore the rule-based draft"
+                    aria-label="Restore selected draft"
                   >
                     <RotateCcw size={15} aria-hidden="true" />
-                    Restore draft
+                    Restore selected draft
                   </Button>
                 )}
                 {python !== undefined && (
@@ -294,7 +294,7 @@ export function CodePanel({
                 {edited
                   ? "Local edits · download to keep changes"
                   : reviewed
-                    ? "Reviewed Python · Restore draft returns the rule-based conversion"
+                    ? "Reviewed Python · Restore selected draft returns the rule-based conversion"
                     : "Edit directly · verification describes the saved draft"}
               </span>
               <span>Python 3</span>

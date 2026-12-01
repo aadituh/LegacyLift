@@ -229,6 +229,12 @@ select:focus {
 .card-heading h3 {
   overflow-wrap: anywhere;
 }
+.card-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .card-heading .eyebrow {
   margin-bottom: 6px;
   font-size: 14px;

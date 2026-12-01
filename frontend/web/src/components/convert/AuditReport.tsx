@@ -4,10 +4,17 @@ import type {
   AuditFinding,
   AuditRuleNote,
 } from "@/lib/audit-report";
-import { calledProgramReports, isApproval } from "@/lib/audit-report";
+import {
+  AUDIT_TERMS,
+  calledProgramReports,
+  decisionLabel,
+  isApproval,
+} from "@/lib/audit-report";
+import { ShieldCheck } from "lucide-react";
 import { VerificationResult } from "./VerificationResult";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { Badge, type Tone } from "@/components/ui/Badge";
 export function AuditReport({
   verification,
@@ -15,44 +22,79 @@ export function AuditReport({
   dependencies,
   notes = [],
   findings = [],
+  onVerify,
+  verifyDisabled = false,
+  onDownloadSnapshot,
 }: {
   verification: VerifyResponse | null;
   isVerifying: boolean;
   dependencies: DependencyLink[];
   notes?: AuditRuleNote[];
   findings?: AuditFinding[];
+  onVerify?: () => void;
+  verifyDisabled?: boolean;
+  onDownloadSnapshot?: () => void;
 }) {
   const called = calledProgramReports(verification, dependencies);
+  const canSnapshot =
+    Boolean(verification) || notes.length > 0 || findings.length > 0;
   return (
     <section className="audit-report">
-      <h2>Audit report</h2>
+      <div className="audit-report-heading">
+        <h2>Audit report</h2>
+        {onDownloadSnapshot && canSnapshot && (
+          <Button size="sm" variant="secondary" onClick={onDownloadSnapshot}>
+            Download PDF
+          </Button>
+        )}
+      </div>
       <div className="stack">
         {isVerifying ? (
           <p role="status">Verification is running.</p>
-        ) : !verification ? (
+        ) : !verification && !notes.length && !findings.length ? (
           <EmptyState>
             Convert this project before viewing the report.
           </EmptyState>
         ) : (
           <>
-            {verification.files.map((file) => (
-              <VerificationResult
-                key={file.source_name}
-                fileName={file.source_name}
-                verification={verification}
-                level={3}
-              />
-            ))}
-            {!verification.files.length && (
-              <p className="notice warning">
-                {verification.note || "No program outputs were compared."}
-              </p>
+            {verification ? (
+              <>
+                {verification.files.map((file) => (
+                  <VerificationResult
+                    key={file.source_name}
+                    fileName={file.source_name}
+                    verification={verification}
+                    level={3}
+                  />
+                ))}
+                {!verification.files.length && (
+                  <p className="notice warning">
+                    {verification.note || "No program outputs were compared."}
+                  </p>
+                )}
+                {called.map((item) => (
+                  <p className="notice" key={item.program}>
+                    {item.program} runs inside {item.caller}.
+                  </p>
+                ))}
+              </>
+            ) : (
+              <div className="reverify">
+                <p className="notice warning">
+                  Run verification again to include the COBOL and Python output.
+                </p>
+                {onVerify && (
+                  <Button
+                    size="sm"
+                    disabled={verifyDisabled}
+                    onClick={onVerify}
+                  >
+                    <ShieldCheck size={16} aria-hidden="true" />
+                    Run verification again
+                  </Button>
+                )}
+              </div>
             )}
-            {called.map((item) => (
-              <p className="notice" key={item.program}>
-                {item.program} runs inside {item.caller}.
-              </p>
-            ))}
             <AuditNotes notes={notes} findings={findings} />
           </>
         )}
@@ -200,36 +242,6 @@ function groupBy<T>(items: T[], nameOf: (item: T) => string) {
     else groups.push({ name, items: [item] });
   }
   return groups;
-}
-const AUDIT_TERMS: { decision: AuditDecision; meaning: string }[] = [
-  {
-    decision: "supported",
-    meaning:
-      "The model could explain this behavior from both the COBOL and the Python.",
-  },
-  {
-    decision: "no replacement",
-    meaning: "The model could not name safe Python for this concern.",
-  },
-  {
-    decision: "open",
-    meaning: "This suggestion has not been approved or declined.",
-  },
-  {
-    decision: "approved",
-    meaning: "This suggestion was applied to the Python.",
-  },
-  {
-    decision: "declined",
-    meaning: "The rule-based line was kept.",
-  },
-];
-function decisionLabel(decision: AuditDecision) {
-  if (decision === "approved") return "Approved";
-  if (decision === "declined") return "Declined";
-  if (decision === "open") return "Open";
-  if (decision === "supported") return "Supported";
-  return "No replacement";
 }
 function decisionTone(decision: AuditDecision): Tone {
   if (decision === "approved") return "success";

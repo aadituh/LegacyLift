@@ -81,14 +81,19 @@
 .output-table-wrap {
   overflow: auto;
   max-height: 450px;
+  max-width: 100%;
+  min-width: 0;
   margin-top: 13px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .output-table {
   border-collapse: collapse;
   font-size: 14px;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
 }
 .output-table th,
 .output-table td {
@@ -109,6 +114,8 @@
 .output-table pre {
   margin: 0;
   font-size: 14px;
+  white-space: pre;
+  user-select: text;
 }
 .diff-row {
   background: var(--diff);
@@ -251,10 +258,21 @@
   height: 100%;
   background: var(--accent);
 }
-.audit-report > h2 {
+.audit-report {
+  user-select: text;
+}
+.audit-report-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin: 0 0 12px;
 }
-.convert-workspace .audit-report > h2 {
+.audit-report-heading h2 {
+  margin: 0;
+}
+.convert-workspace .audit-report-heading {
   margin-top: 12px;
 }
 .audit-sections {

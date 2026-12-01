@@ -71,7 +71,10 @@ export function ConvertScreen() {
   const current = c.results[c.selectedIndex],
     source = current
       ? p.programs.find((f) => f.name === current.source_name)
-      : p.programs[c.selectedIndex];
+      : p.programs[c.selectedIndex],
+    fileReviewed = Boolean(
+      current && c.decisions.some((d) => d.python_name === current.python_name),
+    );
   const disabled = !c.ready || Boolean(c.busy),
     converting = c.busy === "converting";
   return (
@@ -195,6 +198,9 @@ export function ConvertScreen() {
               dependencies={c.analysis?.dependencies ?? []}
               notes={ruleNotesFromDrafts(c.results)}
               findings={findingsFromReview(c.review, c.decisions)}
+              onVerify={c.verify}
+              verifyDisabled={!c.ready || Boolean(c.busy)}
+              onDownloadSnapshot={c.downloadReportSnapshot}
             />
           ) : (
             <>
@@ -238,11 +244,13 @@ export function ConvertScreen() {
                         : undefined
                     }
                     edited={c.selectedEdited}
-                    reviewed={c.decisions.length > 0}
+                    reviewed={fileReviewed}
                     onEditPython={c.editPython}
                     onRevertPython={c.revertPython}
                     onRestoreDraft={
-                      c.decisions.length ? c.restoreDraft : undefined
+                      fileReviewed && current
+                        ? () => c.restoreDraft(current.python_name)
+                        : undefined
                     }
                     view={view}
                   />

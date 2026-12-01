@@ -6,6 +6,7 @@ export function useRuns(id: string) {
   const { state, setState } = useWorkspace();
   const [error, setError] = useState("");
   useEffect(() => {
+    if (state.busy) return;
     const controller = new AbortController();
     listRuns(id, controller.signal)
       .then((r) => {

@@ -26,6 +26,7 @@ export function ProjectReview({
   return (
     <div className="project-review-flow">
       <DependencyCard
+        key={source?.name ?? "none"}
         fileName={source?.name ?? ""}
         analysis={c.analysis}
         files={files}
@@ -43,6 +44,7 @@ export function ProjectReview({
         <div className="review-decision-row">
           <section id="review-findings" className="review-findings">
             <ReviewNotes
+              key={source?.name ?? current.python_name}
               notes={current.notes}
               source={source}
               files={files}
@@ -96,7 +98,10 @@ export function ProjectReview({
         decisions={c.decisions}
         disabled={!c.ready || Boolean(c.busy)}
         onDecide={c.decideSuggestion}
-        onRestoreDraft={c.restoreDraft}
+        onRestoreDraft={
+          current ? () => c.restoreDraft(current.python_name) : undefined
+        }
+        onRestoreAllDrafts={c.restoreAllDrafts}
       />
     </div>
   );

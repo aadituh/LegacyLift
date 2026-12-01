@@ -30,6 +30,7 @@
     "@neon/auth": "^0.8.2",
     "@uiw/react-codemirror": "^4.25.13",
     "@xyflow/react": "^12.12.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.82.0",
     "marked": "^18.3.0",
     "motion": "^14.14.0",

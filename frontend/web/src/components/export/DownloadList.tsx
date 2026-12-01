@@ -3,6 +3,7 @@ import {
   Download,
   FileArchive,
   FileSpreadsheet,
+  FileText,
 } from "lucide-react";
 import type { ConvertedFile, VerifyResponse } from "@/types/api";
 import { saveBlob } from "@/lib/download";
@@ -17,6 +18,7 @@ export function DownloadList({
   showReport = true,
   onDownloadPython,
   onDownloadReport,
+  onDownloadSnapshot,
   onPreview,
 }: {
   files: ConvertedFile[];
@@ -25,6 +27,7 @@ export function DownloadList({
   showReport?: boolean;
   onDownloadPython: (index: number) => void;
   onDownloadReport?: () => void;
+  onDownloadSnapshot?: () => void;
   onPreview?: (index: number) => void;
 }) {
   function downloadAll() {
@@ -101,6 +104,24 @@ export function DownloadList({
           <Button size="sm" onClick={onDownloadReport} disabled={!verification}>
             <Download size={16} aria-hidden="true" />
             Download .csv
+          </Button>
+        </div>
+      )}
+      {showReport && onDownloadSnapshot && (
+        <div className="report-download">
+          <span className="file-icon data">
+            <FileText size={22} aria-hidden="true" />
+          </span>
+          <div>
+            <h3>audit-report.pdf</h3>
+            <p className="hint">
+              Full audit report. Text can be selected, and every comparison line
+              is included.
+            </p>
+          </div>
+          <Button size="sm" onClick={onDownloadSnapshot}>
+            <Download size={16} aria-hidden="true" />
+            Download .pdf
           </Button>
         </div>
       )}

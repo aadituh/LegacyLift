@@ -139,21 +139,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           api.listRuns(id),
         ]);
         if (activeId.current !== id || revision.current !== version) return;
-        const latest = (kind: string) =>
-          [...history.runs].reverse().find((r) => r.kind === kind);
-        const convert = latest("convert"),
-          analysis = latest("analyze");
-        const position = convert
-          ? history.runs.findIndex((r) => r.id === convert.id)
-          : Infinity;
-        const newer = (kind: string) =>
-          history.runs
-            .slice(position + 1)
-            .reverse()
-            .find((r) => r.kind === kind);
-        const verify = newer("verify"),
-          review = newer("ai_review"),
-          human = newer("human_review");
+        const runs = history.runs;
+        const latestIndex = (kind: string, after = -1) => {
+          for (let i = runs.length - 1; i > after; i--) {
+            if (runs[i]?.kind === kind) return i;
+          }
+          return -1;
+        };
+        const convertIdx = latestIndex("convert"),
+          analysisIdx = latestIndex("analyze"),
+          reviewIdx =
+            convertIdx >= 0 ? latestIndex("ai_review", convertIdx) : -1,
+          humanIdx =
+            convertIdx >= 0 ? latestIndex("human_review", convertIdx) : -1,
+          verifyIdx =
+            convertIdx >= 0
+              ? latestIndex("verify", Math.max(convertIdx, humanIdx))
+              : -1;
+        const convert = convertIdx >= 0 ? runs[convertIdx] : undefined,
+          analysis = analysisIdx >= 0 ? runs[analysisIdx] : undefined,
+          verify = verifyIdx >= 0 ? runs[verifyIdx] : undefined,
+          review = reviewIdx >= 0 ? runs[reviewIdx] : undefined,
+          human = humanIdx >= 0 ? runs[humanIdx] : undefined;
         const [c, a, v, r, h] = await Promise.all([
           convert ? api.getRun(id, convert.id) : null,
           analysis ? api.getRun(id, analysis.id) : null,
@@ -172,8 +179,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             programs.length !== (c.files ?? []).length ||
             (c.files ?? []).some(
               (f) => !programs.some((p) => p.id === f.source_file_id),
-            ) ||
-            (a && new Date(a.created_at ?? "") > new Date(c.created_at ?? ""))),
+            )),
         );
         const files = stale ? [] : (c?.files ?? []);
         const reviewed = !stale && h?.files?.length ? h.files : files;

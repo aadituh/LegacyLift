@@ -2,9 +2,11 @@
 import { useRef } from "react";
 import * as api from "@/lib/api/projects";
 import { downloadFile } from "@/lib/api/client";
-import { saveText } from "@/lib/download";
+import { saveBlob, saveText } from "@/lib/download";
+import { buildAuditReportPdf } from "@/lib/audit-report-pdf";
 import {
   buildAuditReportCsv,
+  buildAuditReportSnapshot,
   calledProgramReports,
   findingsFromReview,
   ruleNotesFromDrafts,
@@ -55,6 +57,8 @@ export function useConversion() {
         throw new Error(
           "Upload a COBOL program before converting this project.",
         );
+      decisionsRef.current = [];
+      reviewRef.current = null;
       setState((s) => ({
         ...s,
         results: [],
@@ -106,12 +110,14 @@ export function useConversion() {
   const review = () =>
     execute("reviewing", async (id, version) => {
       const review = await api.reviewProject(id, readModelSelection());
-      if (activeId.current === id && revision.current === version)
+      if (activeId.current === id && revision.current === version) {
+        reviewRef.current = review;
         setState((s) => ({
           ...s,
           review,
           status: `AI review ${review.status === "clear" ? "found no concerns" : `found ${review.files.reduce((n, f) => n + (f.concerns ?? []).length, 0)} concern(s)`}.`,
         }));
+      }
     });
   const decideSuggestion = (
     pythonName: string,
@@ -136,24 +142,52 @@ export function useConversion() {
         results: files,
         acceptedPython: pythonMap(files),
         decisions: recorded,
+        verification: null,
         status:
           decision === "approve"
             ? `Approved the suggestion in ${pythonName}.`
             : `Declined the suggestion in ${pythonName}. The rule-based lines stay.`,
       }));
     });
-  const restoreDraft = () =>
+  const restoreDraft = (pythonName: string) =>
+    execute("restoring", async (id, version) => {
+      const kept = decisionsRef.current
+        .filter((item) => item.python_name !== pythonName)
+        .map(({ python_name, python_lines, decision }) => ({
+          python_name,
+          python_lines,
+          decision,
+        }));
+      let run = await api.restoreReview(id);
+      if (kept.length) run = await api.decideReview(id, kept);
+      if (activeId.current !== id || revision.current !== version) return;
+      const files = run.files ?? [];
+      const recorded = run.decisions ?? [];
+      decisionsRef.current = recorded;
+      setState((s) => ({
+        ...s,
+        results: files,
+        acceptedPython: pythonMap(files),
+        decisions: recorded,
+        verification: null,
+        status: `Restored the rule-based draft for ${pythonName}.`,
+      }));
+    });
+  const restoreAllDrafts = () =>
     execute("restoring", async (id, version) => {
       const run = await api.restoreReview(id);
       if (activeId.current !== id || revision.current !== version) return;
       const files = run.files ?? [];
+      const recorded = run.decisions ?? [];
+      decisionsRef.current = recorded;
       setState((s) => ({
         ...s,
         results: files,
         originalPython: pythonMap(files),
         acceptedPython: pythonMap(files),
-        decisions: [],
-        status: "Restored the rule-based draft.",
+        decisions: recorded,
+        verification: null,
+        status: "Restored the rule-based drafts for every file.",
       }));
     });
   const editPython = (text: string) =>
@@ -218,6 +252,25 @@ export function useConversion() {
         "text/csv;charset=utf-8",
       );
   }
+  function downloadReportSnapshot() {
+    const notes = ruleNotesFromDrafts(state.results);
+    const findings = findingsFromReview(state.review, state.decisions);
+    if (!state.verification && !notes.length && !findings.length) return;
+    saveBlob(
+      buildAuditReportPdf(
+        buildAuditReportSnapshot(
+          state.verification,
+          calledProgramReports(
+            state.verification,
+            state.analysis?.dependencies,
+          ),
+          notes,
+          findings,
+        ),
+      ),
+      "audit-report.pdf",
+    );
+  }
   return {
     ...state,
     convert,
@@ -225,11 +278,13 @@ export function useConversion() {
     reviewProject: review,
     decideSuggestion,
     restoreDraft,
+    restoreAllDrafts,
     editPython,
     revertPython,
     select,
     downloadPython,
     downloadReport,
+    downloadReportSnapshot,
     edited: state.results.some(
       (f) =>
         f.python !==

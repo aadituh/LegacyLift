@@ -75,6 +75,7 @@ export function ExportScreen() {
           verification={c.verification}
           onDownloadPython={c.downloadPython}
           onDownloadReport={c.downloadReport}
+          onDownloadSnapshot={c.downloadReportSnapshot}
         />
         {c.results[c.selectedIndex] && (
           <ExportPreview
