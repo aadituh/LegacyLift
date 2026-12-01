@@ -26,6 +26,7 @@ export function ProjectReview({
   return (
     <div className="project-review-flow">
       <DependencyCard
+        key={source?.name ?? "none"}
         fileName={source?.name ?? ""}
         analysis={c.analysis}
         files={files}
@@ -43,6 +44,7 @@ export function ProjectReview({
         <div className="review-decision-row">
           <section id="review-findings" className="review-findings">
             <ReviewNotes
+              key={source?.name ?? current.python_name}
               notes={current.notes}
               source={source}
               files={files}
