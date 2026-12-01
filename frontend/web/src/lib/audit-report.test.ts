@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAuditReportCsv,
+  buildAuditReportSnapshot,
   calledProgramReports,
   csvCell,
   findingsFromReview,
@@ -192,5 +193,37 @@ describe("audit report", () => {
     expect(
       calledProgramReports({ ...verification, status: "not_verified" }, links),
     ).toEqual([]);
+  });
+  it("writes a readable snapshot without a verification result", () => {
+    const text = buildAuditReportSnapshot(
+      null,
+      [],
+      [{ program: "MAIN.cbl", note: "Line 4: STOP RUN" }],
+      [
+        {
+          file: "MAIN.cbl",
+          lines: "COBOL 8; Python 4",
+          note: "Fee is kept.",
+          decision: "approved",
+          suggestion: "fee = amount",
+        },
+      ],
+    );
+    expect(text).toContain("Audit report");
+    expect(text).toContain(
+      "Run verification again to include the COBOL and Python output.",
+    );
+    expect(text).toContain("MAIN.cbl: Line 4: STOP RUN");
+    expect(text).toContain(
+      "Approved: This suggestion was applied to the Python.",
+    );
+    expect(text).toContain("[Approved] COBOL 8; Python 4");
+    expect(text).toContain("Suggested Python:\nfee = amount");
+    expect(text).not.toContain("program,status,error");
+  });
+  it("lists every comparison line", () => {
+    const text = buildAuditReportSnapshot(verification, [], [], []);
+    expect(text).toContain("1. Match\n   COBOL: hello\n   Python: hello");
+    expect(text).toContain("2. Match\n   COBOL: world\n   Python: world");
   });
 });
