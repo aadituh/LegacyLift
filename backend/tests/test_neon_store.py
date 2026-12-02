@@ -120,9 +120,10 @@ def test_schema_has_a_table_for_each_run_list():
 def test_api_reads_the_database_folder_schema():
     assert REPO_SCHEMA.resolve() == SCHEMA_PATH
     schema = REPO_SCHEMA.read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS users" in schema
-    assert "email text NOT NULL UNIQUE" in schema
-    assert "password_hash text NOT NULL" in schema
-    assert "CHECK (email = lower(email))" in schema
-    assert "DROP CONSTRAINT IF EXISTS projects_owner_fk" in schema
-    assert 'REFERENCES neon_auth."user"' not in schema
+    assert "CREATE TABLE IF NOT EXISTS users" not in schema
+    assert 'FOREIGN KEY (owner_id) REFERENCES neon_auth."user" (id)' in schema
+
+
+def test_schema_comments_have_no_semicolon_because_statements_are_split_on_it():
+    for line in REPO_SCHEMA.read_text(encoding="utf-8").splitlines():
+        assert ";" not in line.partition("--")[2]

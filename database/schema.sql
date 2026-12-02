@@ -126,44 +126,30 @@ CREATE TABLE IF NOT EXISTS program_summaries (
     FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id) ON DELETE CASCADE
 );
 
+-- Hands out project ids. The only row (singleton = TRUE) holds the last number given.
+-- A new project adds 1 to last_number and takes the result as its projects.id, so an id
+-- is never reused after a project is deleted. It has no foreign key because it counts
+-- projects and does not belong to one. At startup the API adds the row if it is missing
+-- and raises last_number to the highest saved project id.
 CREATE TABLE IF NOT EXISTS project_id_counter (
     singleton boolean PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     last_number integer NOT NULL
 );
 
--- Accounts for POST /api/auth/register. Only the Argon2 hash is stored.
-CREATE TABLE IF NOT EXISTS users (
-    id uuid PRIMARY KEY,
-    email text NOT NULL UNIQUE,
-    password_hash text NOT NULL,
-    display_name text NOT NULL,
-    created_at timestamptz NOT NULL
-);
-
--- Sign-up stores the address lowercase. Reject anything else.
-ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_lowercase;
-ALTER TABLE users
-  ADD CONSTRAINT users_email_lowercase CHECK (email = lower(email));
-
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id uuid;
--- Idempotent: NeonProjectStore re-runs this file on every API startup.
--- owner_id is the signed-in account: neon_auth."user".id for a Neon Auth token,
--- or users.id for an API login token. One foreign key cannot reference both
--- tables, so an API account can own a project on the Neon database.
+-- Accounts are in neon_auth."user" (one account, many projects). Neon Auth creates and
+-- fills that table on Neon. These two statements do nothing there and make an id-only
+-- stand-in for a local PostgreSQL.
 CREATE SCHEMA IF NOT EXISTS neon_auth;
 
 CREATE TABLE IF NOT EXISTS neon_auth."user" (
     id uuid PRIMARY KEY
 );
 
-UPDATE projects
-SET owner_id = NULL
-WHERE owner_id IS NOT NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM neon_auth."user" AS account WHERE account.id = projects.owner_id
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM users AS account WHERE account.id = projects.owner_id
-  );
-
+-- owner_id is the signed-in account. NULL means the project was created without signing in.
+-- The API runs this file on every startup, so the key is dropped and added again.
+-- NOT VALID checks new rows only, so older projects keep the owner they were saved with.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id uuid;
 ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_owner_fk;
+ALTER TABLE projects
+  ADD CONSTRAINT projects_owner_fk
+  FOREIGN KEY (owner_id) REFERENCES neon_auth."user" (id) NOT VALID;

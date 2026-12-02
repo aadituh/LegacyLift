@@ -22,8 +22,8 @@ Try every route at <http://127.0.0.1:8000/docs>.
 | Route | Body | Result |
 | --- | --- | --- |
 | `GET /health` | none | `{"status": "ok"}` |
-| `POST /api/auth/register` | `{"email", "password", "display_name"}` | New account without the password or its hash (201). Used email is 409. A weak password is 422 |
-| `POST /api/auth/login` | `{"email", "password"}` | `{"token", "token_type": "bearer", "expires_in"}`. A wrong email or password is the same 401 |
+| `POST /api/auth/register` | `{"email", "password", "display_name"}` | New account without the password or its hash (201). Used email is 409. A weak password is 422. 400 with `DATABASE_URL`: Neon Auth creates accounts |
+| `POST /api/auth/login` | `{"email", "password"}` | `{"token", "token_type": "bearer", "expires_in"}`. A wrong email or password is the same 401. Always 401 with `DATABASE_URL` |
 | `GET /api/auth/me` | `Authorization: Bearer <token>` | The account for an API login token or a Neon Auth token (email and name from the token). Missing, wrong, or expired token is 401 |
 | `POST /api/convert` | 1–5 `.cbl`/`.cob` files in multipart field `files` | Python for each file, plus `download_id`. Not saved as a project |
 | `GET /api/projects` | none | Every project, newest first: id, name, file counts, last run (no file contents) |
@@ -82,7 +82,7 @@ Environment variables, or `backend/.env` (copy [`.env.example`](.env.example)). 
 | `LEGACYLIFT_ENABLE_RUNNER` | `false` | Lets verify run code in the runner container. Compose sets it to `true`. |
 | `LEGACYLIFT_RUNNER_URL` | `http://runner:8001` | The runner container's address. |
 | `LEGACYLIFT_RUNNER_TOKEN` | unset | Sent to the runner as `Authorization: Bearer <token>`. Set it to the runner's `RUNNER_TOKEN` when the runner is public (Render). |
-| `LEGACYLIFT_TOKEN_SECRET` | unset | HMAC secret for login tokens. Set it on Render and in `backend/.env`. Never commit it. Login cannot sign a token until it is set. |
+| `LEGACYLIFT_TOKEN_SECRET` | unset | HMAC secret for login tokens. Used only without `DATABASE_URL`. Never commit it. Login cannot sign a token until it is set. |
 | `LEGACYLIFT_TOKEN_TTL_SECONDS` | `86400` | How long a login token stays valid (24 hours). |
 | `LEGACYLIFT_REQUIRE_LOGIN` | `false` | When `true`, every `/api/projects` route requires `Authorization: Bearer <token>`. A Neon Auth token still sets the owner and limits the list when this is off. |
 | `LEGACYLIFT_NEON_AUTH_URL` | this project's Neon Auth URL | JWKS base URL. An EdDSA bearer token from the web app is checked here, and its `sub` is saved as `projects.owner_id`. |
@@ -160,6 +160,7 @@ Agreed with the accounts table (#30), the login page (#15), and the sign-up page
 | Token | JWT, HS256, `Authorization: Bearer <token>`. Default lifetime 24 hours |
 | Where the page keeps it | `localStorage` key `legacylift-token` |
 | Password | 8 to 128 characters, at least one letter and one number. Message: `Password must be 8 to 128 characters and include a letter and a number.` |
+| Where accounts are | With `DATABASE_URL`: Neon Auth only, and `projects.owner_id` references `neon_auth."user"`. Without it: `users.json` |
 | Email | Stored lowercase. The same address cannot register twice |
 | Display name | 1 to 100 characters |
 | Routes that need login | `/api/projects` requires a token only when `LEGACYLIFT_REQUIRE_LOGIN=true`. A Neon Auth token or an API login token still sets `projects.owner_id` and limits the list and project URLs to that account. Another account gets an empty list and 404. `/api/auth/*`, `/api/convert`, `/health` stay open. Projects created with no token have no owner and are hidden from signed-in accounts |

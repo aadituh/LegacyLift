@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
+import jwt
 import psycopg
 import pytest
 from psycopg import sql
@@ -213,3 +214,133 @@ def test_ai_findings_survive_an_api_restart_without_a_model_call(database_url, m
     assert saved["status"] == reviewed["status"]
     assert saved["reviews"] == reviewed["files"]
     assert saved["reviews"][0]["concerns"][0]["detail"] == "Check the fee."
+
+
+ACCOUNT_ID = "22222222-2222-4222-8222-222222222222"
+OLD_API_ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
+
+
+def open_store(database_url: str) -> NeonProjectStore:
+    return NeonProjectStore(database_url, max_projects=10)
+
+
+def rows(database_url: str, query: str) -> list[tuple]:
+    with psycopg.connect(database_url) as connection:
+        return connection.execute(query).fetchall()
+
+
+def make_neon_auth_table(database_url: str, *account_ids: str) -> None:
+    """Create ``neon_auth.user`` with required columns, as Neon Auth does."""
+    with psycopg.connect(database_url) as connection:
+        connection.execute("CREATE SCHEMA neon_auth")
+        connection.execute(
+            'CREATE TABLE neon_auth."user" '
+            "(id uuid PRIMARY KEY, name text NOT NULL, email text NOT NULL)"
+        )
+        for account_id in account_ids:
+            connection.execute(
+                "INSERT INTO neon_auth.\"user\" VALUES (%s, 'Ada', 'ada@example.com')",
+                (account_id,),
+            )
+
+
+def test_every_table_but_the_id_counter_is_linked_and_neon_auth_owns_projects(database_url):
+    open_store(database_url).close()
+    tables = rows(database_url, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+    linked = rows(
+        database_url,
+        """
+        SELECT conrelid::regclass::text, confrelid::regclass::text
+        FROM pg_constraint
+        WHERE contype = 'f'
+        """,
+    )
+    names = {name for (name,) in tables}
+    assert names - {name for pair in linked for name in pair} == {"project_id_counter"}
+    assert "users" not in names
+    assert ("projects", 'neon_auth."user"') in linked
+
+
+def test_a_neon_account_owns_its_project(database_url):
+    make_neon_auth_table(database_url, ACCOUNT_ID)
+    store = open_store(database_url)
+    try:
+        store.add(Project(id="1", name="Payroll", owner_id=ACCOUNT_ID))
+        store.add(Project(id="2", name="Open"))
+        assert [project.owner_id for project in store.all()] == [ACCOUNT_ID, None]
+    finally:
+        store.close()
+
+
+def test_an_owner_that_is_not_a_neon_account_is_rejected(database_url):
+    make_neon_auth_table(database_url)
+    store = open_store(database_url)
+    try:
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            store.add(Project(id="1", name="Payroll", owner_id=ACCOUNT_ID))
+    finally:
+        store.close()
+
+
+def test_local_postgres_records_the_neon_account_that_signed_in(database_url):
+    store = open_store(database_url)
+    try:
+        store.add(Project(id="1", name="Payroll", owner_id=ACCOUNT_ID))
+        assert store.get("1").owner_id == ACCOUNT_ID
+    finally:
+        store.close()
+
+
+def test_an_older_database_keeps_every_owner_after_the_key_is_added(database_url):
+    make_neon_auth_table(database_url, ACCOUNT_ID)
+    with psycopg.connect(database_url) as connection:
+        connection.execute(
+            """
+            CREATE TABLE projects (
+                id text PRIMARY KEY,
+                name text NOT NULL,
+                created_at timestamptz NOT NULL,
+                files_added integer NOT NULL,
+                owner_id uuid
+            )
+            """
+        )
+        for project_id, owner_id in (("7", OLD_API_ACCOUNT_ID), ("8", ACCOUNT_ID), ("9", None)):
+            connection.execute(
+                "INSERT INTO projects VALUES (%s, 'Payroll', now(), 0, %s)",
+                (project_id, owner_id),
+            )
+
+    open_store(database_url).close()
+    store = open_store(database_url)
+    try:
+        saved = {project.id: project for project in store.all()}
+        assert {key: project.owner_id for key, project in saved.items()} == {
+            "7": OLD_API_ACCOUNT_ID,
+            "8": ACCOUNT_ID,
+            "9": None,
+        }
+        saved["7"].name = "Renamed"
+        store.save(saved["7"])
+        assert store.get("7").name == "Renamed"
+        assert store.next_id() == "10"
+    finally:
+        store.close()
+
+
+def test_a_database_has_no_api_accounts(database_url):
+    with make_client(None, database_url=database_url, token_secret="x" * 40) as client:
+        registered = client.post(
+            "/api/auth/register",
+            json={"email": "a@example.com", "password": "correct horse 1", "display_name": "A"},
+        )
+        logged_in = client.post(
+            "/api/auth/login", json={"email": "a@example.com", "password": "correct horse 1"}
+        )
+        token = jwt.encode({"sub": ACCOUNT_ID}, "x" * 40, algorithm="HS256")
+        me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert registered.status_code == 400
+    assert registered.json()["detail"] == "Create an account through Neon Auth."
+    assert logged_in.status_code == 401
+    assert logged_in.json()["detail"] == "Invalid email or password."
+    assert (me.status_code, me.json()["detail"]) == (401, "Invalid login token.")

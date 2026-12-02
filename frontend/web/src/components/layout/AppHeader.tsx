@@ -66,26 +66,30 @@ export function AppHeader() {
                 <RefreshCw size={16} />
               </Button>
             )}
-            <div className="user-avatar" title={user?.display_name}>
-              {user?.display_name.slice(0, 2).toUpperCase()}
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (
-                  !edited ||
-                  window.confirm(
-                    "Sign out and discard local Python edits? Download them first to keep your changes.",
-                  )
-                )
-                  void signOut();
-              }}
-              aria-label="Sign out"
-            >
-              <LogOut size={17} aria-hidden="true" />
-              <span className="signout-label">Sign out</span>
-            </Button>
+            {user && (
+              <>
+                <div className="user-avatar" title={user.display_name}>
+                  {user.display_name.slice(0, 2).toUpperCase()}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (
+                      !edited ||
+                      window.confirm(
+                        "Sign out and discard local Python edits? Download them first to keep your changes.",
+                      )
+                    )
+                      void signOut();
+                  }}
+                  aria-label="Sign out"
+                >
+                  <LogOut size={17} aria-hidden="true" />
+                  <span className="signout-label">Sign out</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>

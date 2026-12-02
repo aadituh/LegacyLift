@@ -70,6 +70,3 @@ for (const child of [api, web]) {
   });
 }
 console.log("Review website: http://localhost:3000");
-console.log(
-  "Local review account: review@legacylift.local / LegacyLiftReview1!",
-);

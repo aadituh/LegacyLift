@@ -9,7 +9,6 @@ from legacylift.main import create_app
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="legacylift-browser-") as directory:
         settings = Settings(_env_file=None, data_dir=Path(directory), database_url=None,
-                            token_secret="isolated-browser-tests-only-at-least-32-characters", enable_runner=False,
-                            gemini_api_key=None, require_login=True)
+                            enable_runner=False, gemini_api_key=None, require_login=False)
         uvicorn.run(create_app(settings), host="127.0.0.1", port=8011)
 

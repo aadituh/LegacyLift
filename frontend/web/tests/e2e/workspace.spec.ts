@@ -1,8 +1,7 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs/promises";
-const unique = () =>
-  `reviewer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+import { openReadyWorkspace, openWorkspace } from "./open-workspace";
 async function copyCode(page: Page, button?: Locator) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await (
@@ -18,24 +17,6 @@ async function replaceCode(page: Page, editor: Locator, text: string) {
   await editor.click();
   await editor.press("Control+A");
   await editor.press("Control+V");
-}
-async function signUp(page: Page) {
-  const email = unique();
-  await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Frontend Reviewer");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("ReviewTest123");
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
-  await expect(page).toHaveURL(/sign-in\?created=1/);
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("ReviewTest123");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "A new chapter for your code." }),
-  ).toBeVisible();
-  await expect(page.getByText("API connected", { exact: true })).toBeVisible();
 }
 async function demo(page: Page) {
   await page
@@ -74,15 +55,10 @@ async function accessible(page: Page) {
     })),
   ).toEqual([]);
 }
-test("account, demo, conversion, local edits, export, restore, sign out", async ({
-  page,
-}) => {
+test("demo, conversion, local edits, export, and restore", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/sign-in");
-  await screenshot(page, "sign-in");
-  await accessible(page);
-  await signUp(page);
+  await openReadyWorkspace(page);
   await screenshot(page, "upload-empty");
   await accessible(page);
   await demo(page);
@@ -138,14 +114,12 @@ test("account, demo, conversion, local edits, export, restore, sign out", async 
   await expect(page.locator(".notice[role=alert]")).toContainText(
     /Gemini|API key|GEMINI/i,
   );
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL(/sign-in/);
   expect(errors).toEqual([]);
 });
 test("create, upload, analyze, delete file, project not found, and project removal", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await page.getByLabel("Project name").fill("Payroll");
   await page
     .getByRole("button", { name: "Create project", exact: true })
@@ -195,7 +169,7 @@ test("create, upload, analyze, delete file, project not found, and project remov
 test("batch conversion, edited download, and upload validation", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await page
     .getByRole("link", { name: "Batch conversion", exact: true })
     .click();
@@ -230,7 +204,7 @@ test("mobile and projector widths fit, and reduced motion stays usable", async (
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await signUp(page);
+  await openReadyWorkspace(page);
   await screenshot(page, "mobile-upload");
   await accessible(page);
   expect(
@@ -276,7 +250,7 @@ test("mobile and projector widths fit, and reduced motion stays usable", async (
 test("verification matches, mismatches, AI findings, and report stay in sync", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await demo(page);
   await page.route("**/api/projects/*/verify", async (route) =>
     route.fulfill({
@@ -366,19 +340,18 @@ test("verification matches, mismatches, AI findings, and report stay in sync", a
   ).toBeVisible();
   await expect(page.getByText("0 of 1 output lines differ")).toBeVisible();
 });
-test("offline connection, recovery, invalid credentials, auth guard, and unknown route", async ({
+test("no sign-in without Neon Auth, offline connection, recovery, and unknown route", async ({
   page,
 }) => {
-  await page.goto("/upload");
-  await expect(page).toHaveURL(/sign-in/);
-  await page.getByLabel("Email address").fill("missing@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("WrongPassword1");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.locator(".notice[role=alert]")).toHaveText(
-    "Invalid email or password.",
-  );
+  for (const path of ["/sign-in", "/sign-up"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/upload$/);
+  }
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toHaveCount(0);
   await page.route("**/health", (route) => route.abort());
-  await signUpWithoutReady(page);
+  await openWorkspace(page);
   await expect(page.getByText("API offline", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Create project", exact: true }),
@@ -392,28 +365,10 @@ test("offline connection, recovery, invalid credentials, auth guard, and unknown
     page.getByRole("heading", { name: "This page isn’t here." }),
   ).toBeVisible();
 });
-async function signUpWithoutReady(page: Page) {
-  const email = unique();
-  await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Offline Reviewer");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("ReviewTest123");
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
-  await expect(page).toHaveURL(/sign-in\?created=1/);
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("ReviewTest123");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "A new chapter for your code." }),
-  ).toBeVisible();
-}
-
 test("empty project supports upload, source previews, conversion and exact export previews", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await page.getByLabel("Project name").fill("Direct upload");
   await page
     .getByRole("button", { name: "Create project", exact: true })
@@ -547,14 +502,13 @@ test("empty project supports upload, source previews, conversion and exact expor
 test("visual dependencies, review guidance, persistent dark mode and mobile previews", async ({
   page,
 }) => {
-  await page.goto("/sign-in");
+  await openReadyWorkspace(page);
   await page.getByLabel("Color theme", { exact: true }).click();
   await page.getByRole("button", { name: "Dark mode", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await accessible(page);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await signUp(page);
   await accessible(page);
   await demo(page);
   await expect(page.locator(".dependency-map")).toBeVisible();
@@ -631,7 +585,7 @@ test("wide syntax editors support search, wrapping, focus mode and keyboard esca
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await signUp(page);
+  await openReadyWorkspace(page);
   await demo(page);
   await page
     .getByRole("button", { name: "Convert project", exact: true })
@@ -732,7 +686,7 @@ test("wide syntax editors support search, wrapping, focus mode and keyboard esca
 test("reading guide teaches both languages and restores keyboard focus in both themes", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   const trigger = page.getByRole("button", {
     name: "Reading guide",
     exact: true,
@@ -786,7 +740,7 @@ test("reading guide teaches both languages and restores keyboard focus in both t
 test("Upload has searchable file types and source previews beside compact project controls", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await page
     .getByRole("button", { name: "Load demo project", exact: true })
     .click();
@@ -827,7 +781,7 @@ test("Upload has searchable file types and source previews beside compact projec
 test("grouped dependency branches paginate references and explain missing items with a mobile list", async ({
   page,
 }) => {
-  await signUp(page);
+  await openReadyWorkspace(page);
   await page.route("**/api/projects/*/analyze", (route) =>
     route.fulfill({
       json: {
@@ -901,7 +855,7 @@ test("approve one suggestion, decline another, download, reload, and restore", a
   page,
 }) => {
   page.on("dialog", (dialog) => dialog.accept());
-  await signUp(page);
+  await openReadyWorkspace(page);
   await demo(page);
   await page
     .getByRole("button", { name: "Convert project", exact: true })

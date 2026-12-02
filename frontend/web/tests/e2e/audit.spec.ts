@@ -1,26 +1,9 @@
-import { test, expect, type Page } from "@playwright/test";
-async function openWorkspace(page: Page) {
-  const email = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-  await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Audit Reviewer");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("AuditReview123");
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
-  await expect(page).toHaveURL(/sign-in\?created=1/);
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("AuditReview123");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "A new chapter for your code." }),
-  ).toBeVisible();
-  await expect(page.getByText("API connected", { exact: true })).toBeVisible();
-}
+import { test, expect } from "@playwright/test";
+import { openReadyWorkspace } from "./open-workspace";
 test("project URL and workspace agree after browser back navigation", async ({
   page,
 }) => {
-  await openWorkspace(page);
+  await openReadyWorkspace(page);
   await page.getByLabel("Project name").fill("Project A");
   await page
     .getByRole("button", { name: "Create project", exact: true })
@@ -70,43 +53,10 @@ test("project URL and workspace agree after browser back navigation", async ({
     page.getByRole("heading", { name: "Project B", exact: true, level: 2 }),
   ).toBeVisible();
 });
-test("offline refresh preserves login, retry restores it, and sign-out syncs between tabs", async ({
-  page,
-  context,
-}) => {
-  await openWorkspace(page);
-  const token = await page.evaluate(() =>
-    localStorage.getItem("legacylift-token"),
-  );
-  await page.route("**/api/auth/me", (route) => route.abort());
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Reconnect saved session" }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(() => localStorage.getItem("legacylift-token")),
-  ).toBe(token);
-  await page.unroute("**/api/auth/me");
-  await page.getByRole("button", { name: "Reconnect saved session" }).click();
-  await expect(
-    page.getByRole("heading", { name: "A new chapter for your code." }),
-  ).toBeVisible();
-  const other = await context.newPage();
-  await other.goto("/upload");
-  await expect(
-    other.getByRole("heading", { name: "A new chapter for your code." }),
-  ).toBeVisible();
-  await other.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL(/sign-in/);
-  expect(
-    await page.evaluate(() => localStorage.getItem("legacylift-token")),
-  ).toBeNull();
-  await other.close();
-});
 test("COBOL line numbers scroll with the source and keyboard scrolling works", async ({
   page,
 }) => {
-  await openWorkspace(page);
+  await openReadyWorkspace(page);
   await page
     .getByRole("button", { name: "Load demo project", exact: true })
     .click();
@@ -154,7 +104,7 @@ test("a full 100-file upload passes through the real Next proxy and rejects file
   page,
 }) => {
   test.setTimeout(120000);
-  await openWorkspace(page);
+  await openReadyWorkspace(page);
   await page.getByLabel("Project name").fill("100-file audit");
   await page
     .getByRole("button", { name: "Create project", exact: true })

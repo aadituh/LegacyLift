@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { authClient } from "@/lib/api/auth";
 import { Button } from "@/components/ui/Button";
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const signup = mode === "sign-up";
@@ -26,7 +27,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     [visible, setVisible] = useState(false),
     [localError, setLocalError] = useState("");
   useEffect(() => {
-    if (user) router.replace("/upload");
+    if (user || !authClient) router.replace("/upload");
   }, [user, router]);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

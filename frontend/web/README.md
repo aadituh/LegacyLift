@@ -13,15 +13,15 @@ cp .env.example .env.local
 npm run dev
 ```
 
-PowerShell uses `npm.cmd` and `Copy-Item .env.example .env.local`. Open http://localhost:3000. The root redirects to Upload; signed-out users see Sign in.
+PowerShell uses `npm.cmd` and `Copy-Item .env.example .env.local`. Open http://localhost:3000. The root redirects to Upload; with Neon Auth set, signed-out users see Sign in.
 
-For API accounts, configure a persistent, random `LEGACYLIFT_TOKEN_SECRET` on the API before signing in. Or set `NEXT_PUBLIC_NEON_AUTH_URL` to the Neon Auth endpoint and use Neon accounts. Public variables must be set before building.
+Set `NEXT_PUBLIC_NEON_AUTH_URL` to the Neon Auth endpoint to sign in with Neon accounts. Without it the workspace opens without sign-in. Public variables must be set before building.
 
 [Screenshots](../../docs/frontend-refactor.md).
 
 ## Local review
 
-Run `npm run build` then `npm run review` to start the production website and a separate local API workspace. Open http://localhost:3000; sign in with `review@legacylift.local` / `LegacyLiftReview1!`. This mode seeds the sample bank and keeps review data and a generated signing secret under ignored `backend/data/web-review`, without using the configured PostgreSQL database. The runner and Neon Auth are disabled in this local review mode. Gemini uses a configured key when present.
+Run `npm run build` with an empty `NEXT_PUBLIC_NEON_AUTH_URL`, then `npm run review`, to start the production website and a separate local API workspace. Open http://localhost:3000; there is no sign-in. This mode seeds the sample bank and keeps review data under ignored `backend/data/web-review`, without using the configured PostgreSQL database. The runner and Neon Auth are disabled in this local review mode. Gemini uses a configured key when present.
 
 ## Workflow
 
@@ -41,7 +41,7 @@ Export currently provides individual Python files and the CSV. A complete ZIP wi
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `API_URL`                   | Server-only backend origin used by Next rewrites. Default `http://127.0.0.1:8000`. Set before building; rewrites are compiled into the build. Docker sets `http://api:8000`. |
 | `NEXT_PUBLIC_API_URL`       | Optional browser API origin; leave blank for the same-origin proxy. A separate origin needs backend CORS.                                                                    |
-| `NEXT_PUBLIC_NEON_AUTH_URL` | Optional Neon browser auth endpoint. Blank uses API account routes. Never put API keys or database credentials in public variables.                                          |
+| `NEXT_PUBLIC_NEON_AUTH_URL` | Neon browser auth endpoint. Blank opens the workspace without sign-in. Never put API keys or database credentials in public variables.                                       |
 
 The Next proxy accepts the same 24,000,000-byte request limit as FastAPI. API requests and proxy operations have a two-minute timeout.
 
@@ -56,7 +56,7 @@ The Next proxy accepts the same 24,000,000-byte request limit as FastAPI. API re
 - `src/styles`: semantic color roles, light/dark/system themes, scoped component styles and responsive rules. Tailwind v4 uses PostCSS.
 - `tests/e2e`: real-backend browser workflows; runner and Gemini display outcomes additionally use explicit test fixtures.
 
-Auth uses Neon's browser adapter and bearer tokens, with the API's account implementation as fallback. Hosting: GitHub Pages serves a static build (`GITHUB_PAGES=true npm run build` writes `out/`, served under `/LegacyLift`); Docker and Vercel run it as a Node server. Batch is intentionally transient. Conversion progress is indeterminate. The decorative background is CSS-only on authentication pages.
+Auth uses Neon's browser adapter and bearer tokens. Hosting: GitHub Pages serves a static build (`GITHUB_PAGES=true npm run build` writes `out/`, served under `/LegacyLift`); Docker and Vercel run it as a Node server. Batch is intentionally transient. Conversion progress is indeterminate. The decorative background is CSS-only on authentication pages.
 
 ## Checks
 
@@ -69,7 +69,7 @@ npm run build
 npm run e2e
 ```
 
-Browser tests use Google Chrome, ports 3011 and 8011, an isolated API store, and synthetic local accounts. Build with `API_URL=http://127.0.0.1:8011` and an empty `NEXT_PUBLIC_NEON_AUTH_URL` before running them. The API dependencies must be installed in `backend/.venv` or available through uv. CI installs Chrome. Screenshots, traces, and the HTML report are written to ignored test output directories.
+Browser tests use Google Chrome, ports 3011 and 8011, and an isolated API store, without sign-in. Each test starts by deleting the store's projects. Build with `API_URL=http://127.0.0.1:8011` and an empty `NEXT_PUBLIC_NEON_AUTH_URL` before running them. The API dependencies must be installed in `backend/.venv` or available through uv. CI installs Chrome. Screenshots, traces, and the HTML report are written to ignored test output directories.
 
 To refresh API contracts, export `app.openapi()` from the backend into `openapi.json`, then run `npm run api:types`. The generator retains optional default-factory fields; consumers handle missing arrays defensively. Run typecheck after schema changes.
 

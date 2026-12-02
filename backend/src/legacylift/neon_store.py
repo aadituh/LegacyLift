@@ -13,13 +13,11 @@ from pathlib import Path
 from typing import Any, cast
 
 from psycopg import Connection, Cursor, sql
-from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
-from legacylift.errors import ConflictError
 from legacylift.models import (
     ConvertedProjectFile,
     DependencyLink,
@@ -34,7 +32,6 @@ from legacylift.models import (
     RunStatus,
     SourceFile,
     UnresolvedDependency,
-    User,
 )
 
 
@@ -70,17 +67,6 @@ def _int(value: object) -> int:
     if isinstance(value, int):
         return value
     raise TypeError("expected an int from Postgres")
-
-
-def _user(row: dict[str, Any]) -> User:
-    """Build a ``User`` from a ``users`` row."""
-    return User(
-        id=str(row["id"]),
-        email=str(row["email"]),
-        password_hash=str(row["password_hash"]),
-        display_name=str(row["display_name"]),
-        created_at=_datetime(row["created_at"]),
-    )
 
 
 # Table, ``Run`` attribute, and model for each list a run keeps. Each table has
@@ -265,69 +251,6 @@ class NeonProjectStore:
         with self._rows() as connection:
             return self._load_projects(connection, None)
 
-    def add_user(self, user: User) -> None:
-        """Insert an account. The email column is unique.
-
-        Args:
-            user: The account, including its password hash.
-
-        Raises:
-            ConflictError: An account with this email already exists.
-        """
-        with self._rows() as connection:
-            try:
-                connection.execute(
-                    """
-                    INSERT INTO users (id, email, password_hash, display_name, created_at)
-                    VALUES (%s, %s, %s, %s, %s)
-                    """,
-                    (user.id, user.email, user.password_hash, user.display_name, user.created_at),
-                )
-                connection.commit()
-            except UniqueViolation as error:
-                connection.rollback()
-                raise ConflictError("An account with this email already exists.") from error
-
-    def get_user(self, user_id: str) -> User | None:
-        """Find an account by ID.
-
-        Args:
-            user_id: The account's ID.
-
-        Returns:
-            The account, or ``None``.
-        """
-        with self._rows() as connection:
-            row = connection.execute(
-                """
-                SELECT id, email, password_hash, display_name, created_at
-                FROM users
-                WHERE id = %s
-                """,
-                (user_id,),
-            ).fetchone()
-        return _user(row) if row is not None else None
-
-    def get_user_by_email(self, email: str) -> User | None:
-        """Find an account by lowercase email.
-
-        Args:
-            email: Already lowercase.
-
-        Returns:
-            The account, or ``None``.
-        """
-        with self._rows() as connection:
-            row = connection.execute(
-                """
-                SELECT id, email, password_hash, display_name, created_at
-                FROM users
-                WHERE email = %s
-                """,
-                (email,),
-            ).fetchone()
-        return _user(row) if row is not None else None
-
     def delete(self, project_id: str) -> None:
         """Remove a project, its files, and its runs.
 
@@ -391,12 +314,11 @@ class NeonProjectStore:
             yield cast(ProjectConnection, connection)
 
     def _ensure_owner(self, connection: ProjectConnection, owner_id: str | None) -> None:
-        """Record an API or Neon Auth id on the local id-only ``neon_auth.user`` stub.
+        """Record a Neon Auth id on the local id-only ``neon_auth.user`` table.
 
-        Neon's own ``neon_auth.user`` already has Neon Auth accounts and requires
-        a name and email, so this insert runs only for the id-only table Compose
-        creates. API accounts live in ``users`` and are valid owners without a row
-        here.
+        Neon's own ``neon_auth.user`` already has the account and requires a name
+        and email, so this insert runs only for the id-only table a local
+        PostgreSQL has.
 
         Args:
             connection: The open transaction that will insert the project.

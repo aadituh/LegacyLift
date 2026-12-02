@@ -12,11 +12,8 @@ import {
   authClient,
   clearToken,
   getMe,
-  login,
   logout,
-  register,
   setNeonSignedIn,
-  syncStoredToken,
 } from "@/lib/api/auth";
 import { readStored, writeStored } from "@/lib/storage";
 import { ApiError, setUnauthorizedHandler } from "@/lib/api/client";
@@ -45,19 +42,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const restoreSession = useCallback(async () => {
     const version = ++attempt.current;
     try {
-      const saved = readStored("legacylift-token");
+      if (!authClient || readStored("legacylift-neon-signed-out")) return;
+      const session = await authClient.getSession();
       if (version !== attempt.current) return;
-      if (authClient && !saved) {
-        if (readStored("legacylift-neon-signed-out")) return;
-        const session = await authClient.getSession();
-        if (version !== attempt.current) return;
-        if (session.error)
-          throw new Error(
-            session.error.message || "Could not restore your session.",
-          );
-        if (session.data?.user) setNeonSignedIn(true);
-        else return;
-      } else if (!saved) return;
+      if (session.error)
+        throw new Error(
+          session.error.message || "Could not restore your session.",
+        );
+      if (session.data?.user) setNeonSignedIn(true);
+      else return;
       const current = await getMe();
       if (version === attempt.current) {
         setUser(current);
@@ -103,14 +96,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(message);
       setSessionUnavailable(false);
       setNeonSignedIn(false);
-      router.replace("/sign-in");
+      if (authClient) router.replace("/sign-in");
     });
     queueMicrotask(() => {
       if (active && attempt.current === queuedAttempt) void restoreSession();
     });
     function syncSession(event: StorageEvent) {
-      if (event.key !== "legacylift-token" && event.key !== null) return;
-      syncStoredToken(event.newValue ?? "");
+      if (event.key !== "legacylift-neon-signed-out" && event.key !== null)
+        return;
+      clearToken();
+      setNeonSignedIn(false);
       setUser(null);
       setPending(true);
       setError("");
@@ -130,23 +125,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError("");
     setSessionUnavailable(false);
     try {
-      if (authClient) {
-        const result = await authClient.signIn
-          .email({ email, password })
-          .catch(() => null);
-        if (version !== attempt.current) return;
-        if (result && !result.error) {
-          clearToken();
-          setNeonSignedIn(true);
-          writeStored("legacylift-neon-signed-out", "");
-          const current = await getMe();
-          if (version === attempt.current) setUser(current);
-          return;
-        }
-        await authClient.signOut().catch(() => undefined);
-        setNeonSignedIn(false);
-      }
-      await login(email, password);
+      if (!authClient) throw new Error("Sign-in is not set up for this site.");
+      const result = await authClient.signIn
+        .email({ email, password })
+        .catch((e) => {
+          // A failed request is a TypeError; a refused sign-in has its own message.
+          throw e instanceof TypeError
+            ? new Error("Could not reach the identity service.")
+            : e;
+        });
+      if (version !== attempt.current) return;
+      if (result.error)
+        throw new Error(result.error.message || "Invalid email or password.");
+      clearToken();
+      setNeonSignedIn(true);
+      writeStored("legacylift-neon-signed-out", "");
       const current = await getMe();
       if (version === attempt.current) setUser(current);
     } catch (e) {
@@ -159,26 +152,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError("");
     setSessionUnavailable(false);
     try {
-      if (authClient) {
-        const result = await authClient.signUp.email({ name, email, password });
-        if (result.error)
-          throw new Error(
-            result.error.message || "Could not create the account.",
-          );
-        if (version !== attempt.current) return false;
-        const session = await authClient.getSession();
-        if (session.data?.session) {
-          clearToken();
-          setNeonSignedIn(true);
-          writeStored("legacylift-neon-signed-out", "");
-          const current = await getMe();
-          if (version === attempt.current) setUser(current);
-          return true;
-        }
-      } else {
-        await register(email, password, name);
-      }
-      return false;
+      if (!authClient) throw new Error("Sign-in is not set up for this site.");
+      const result = await authClient.signUp.email({ name, email, password });
+      if (result.error)
+        throw new Error(
+          result.error.message || "Could not create the account.",
+        );
+      if (version !== attempt.current) return false;
+      const session = await authClient.getSession();
+      if (!session.data?.session) return false;
+      clearToken();
+      setNeonSignedIn(true);
+      writeStored("legacylift-neon-signed-out", "");
+      const current = await getMe();
+      if (version === attempt.current) setUser(current);
+      return true;
     } catch (e) {
       setError((e as Error).message);
       throw e;
