@@ -38,15 +38,6 @@ class ProjectRepository(Protocol):
     def save(self, project: Project) -> None:
         """Write a changed project."""
 
-    def add_user(self, user: User) -> None:
-        """Save an account."""
-
-    def get_user(self, user_id: str) -> User | None:
-        """Find an account by ID."""
-
-    def get_user_by_email(self, email: str) -> User | None:
-        """Find an account by lowercase email."""
-
 
 # Uvicorn already prints this logger, so messages appear in the server console.
 logger = logging.getLogger("uvicorn.error")

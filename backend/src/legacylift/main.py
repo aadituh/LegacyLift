@@ -23,7 +23,7 @@ from legacylift.errors import LegacyLiftError
 from legacylift.neon_store import NeonProjectStore
 from legacylift.providers import Translator
 from legacylift.routers import auth, convert, projects, providers
-from legacylift.services.auth import AuthService
+from legacylift.services.auth import AccountStore, AuthService
 from legacylift.services.batch_downloads import BatchDownloadStore
 from legacylift.services.neon_auth import NeonAuth
 from legacylift.services.projects import ProjectService
@@ -86,11 +86,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=error.status_code, content={"detail": str(error)})
 
     store: ProjectRepository
+    accounts: AccountStore | None = None
     if settings.database_url:
         logger.info("Storing projects in Neon Postgres")
         store = NeonProjectStore(settings.database_url, settings.max_projects)
     else:
-        store = ProjectStore(settings.data_dir, settings.max_projects)
+        store = accounts = ProjectStore(settings.data_dir, settings.max_projects)
     runner = (
         RunnerClient(settings.runner_url, token=settings.runner_token)
         if settings.enable_runner
@@ -107,7 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         translator=translator,
     )
     app.state.auth_service = AuthService(
-        store,
+        accounts,
         secret=settings.token_secret,
         ttl_seconds=settings.token_ttl_seconds,
     )

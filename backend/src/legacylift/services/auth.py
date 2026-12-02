@@ -1,5 +1,8 @@
 """Sign up, sign in, and read the account behind a login token.
 
+API accounts exist only without a database, in ``users.json``. With PostgreSQL,
+Neon Auth is the only sign-in.
+
 Passwords are hashed with Argon2 and never logged or returned. Tokens are
 HS256 JWTs signed with ``LEGACYLIFT_TOKEN_SECRET``. A wrong email and a wrong
 password produce the same message.
@@ -29,11 +32,12 @@ from legacylift.models import User
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PASSWORD_RULE = "Password must be 8 to 128 characters and include a letter and a number."
 INVALID_LOGIN = "Invalid email or password."
+NEON_ACCOUNTS_ONLY = "Create an account through Neon Auth."
 MISSING_SECRET = "Set LEGACYLIFT_TOKEN_SECRET before signing in."
 
 
 class AccountStore(Protocol):
-    """The account methods both project stores provide."""
+    """Where API accounts are saved (``ProjectStore``)."""
 
     def add_user(self, user: User) -> None:
         """Save an account."""
@@ -86,11 +90,11 @@ def password_is_strong(password: str) -> bool:
 class AuthService:
     """Create accounts, check passwords, and sign tokens."""
 
-    def __init__(self, store: AccountStore, *, secret: str | None, ttl_seconds: int) -> None:
+    def __init__(self, store: AccountStore | None, *, secret: str | None, ttl_seconds: int) -> None:
         """Create the service.
 
         Args:
-            store: Where accounts are saved.
+            store: Where accounts are saved. ``None`` means there are no API accounts.
             secret: HMAC secret. Blank means tokens cannot be signed.
             ttl_seconds: How long a new token stays valid.
         """
@@ -114,7 +118,10 @@ class AuthService:
         Raises:
             InputError: The email, name, or password is not acceptable (422).
             ConflictError: The email is already registered (409).
+            ProjectStateError: There are no API accounts (400).
         """
+        if self.store is None:
+            raise ProjectStateError(NEON_ACCOUNTS_ONLY)
         normalized = normalize_email(email)
         if not _EMAIL.fullmatch(normalized) or len(normalized) > 254:
             raise InputError("Enter a valid email address.")
@@ -144,8 +151,11 @@ class AuthService:
 
         Raises:
             ProjectStateError: ``LEGACYLIFT_TOKEN_SECRET`` is unset (400).
-            UnauthenticatedError: The email or password is wrong (401).
+            UnauthenticatedError: The email or password is wrong, or there are no
+                API accounts (401).
         """
+        if self.store is None:
+            raise UnauthenticatedError(INVALID_LOGIN)
         if self.secret is None:
             raise ProjectStateError(MISSING_SECRET)
         user = self.store.get_user_by_email(normalize_email(email))
@@ -169,7 +179,7 @@ class AuthService:
         Raises:
             UnauthenticatedError: The token is wrong, expired, or names no account (401).
         """
-        if self.secret is None:
+        if self.store is None or self.secret is None:
             raise UnauthenticatedError("Invalid login token.")
         try:
             payload = jwt.decode(token, self.secret, algorithms=["HS256"])

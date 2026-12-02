@@ -6,6 +6,9 @@ Each entry describes the code at that time. The [backend README](../README.md) d
 
 ### Changed
 
+- With `DATABASE_URL`, Neon Auth is the only sign-in: the `users` table is removed from `database/schema.sql`, `POST /api/auth/register` is 400, and `POST /api/auth/login` is 401. Without a database, accounts stay in `users.json` (issue #195).
+- `projects.owner_id` references `neon_auth."user"`, and `database/schema.sql` explains how `project_id_counter` hands out ids (issue #195).
+- `docker compose` signs in through Neon Auth and no longer needs `LEGACYLIFT_TOKEN_SECRET`.
 - `cobol/ai_review.py`: `send_gemini_review` returns the review with Gemini's reported tokens and the number of attempts; `request_gemini_review` is unchanged and calls it.
 - `GET /api/auth/me` accepts a Neon Auth token and returns that account (id from `sub`, email and name from the token), so web sign-in through Neon works.
 - AI review and describe use `gemini-3.5-flash-lite`.

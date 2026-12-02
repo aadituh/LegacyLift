@@ -26,7 +26,7 @@ docker compose up --build
 
 This starts PostgreSQL, the API, the GnuCOBOL runner, and the web app. Open <http://localhost:8080> for the web app and <http://localhost:8000/docs> for the API. Projects are kept in the `db-data` volume; `docker compose down -v` deletes them (do this once if the API stops with `schema "neon_auth" does not exist`). Stop with `Ctrl+C` or `docker compose down`.
 
-For API accounts, set a persistent random `LEGACYLIFT_TOKEN_SECRET` in the root `.env`; or configure `NEXT_PUBLIC_NEON_AUTH_URL` for Neon accounts. See [web configuration](frontend/web/README.md).
+Docker Compose signs in through Neon Auth, so it needs internet access. See [web configuration](frontend/web/README.md).
 
 To use AI review, put `LEGACYLIFT_GEMINI_API_KEY=<your key>` in a `.env` file at the repository root before starting.
 
@@ -50,7 +50,7 @@ npm ci          # Windows PowerShell: npm.cmd ci
 npm run dev     # Windows PowerShell: npm.cmd run dev
 ```
 
-Configure `LEGACYLIFT_TOKEN_SECRET` for API account sign-in (or the optional Neon Auth endpoint), then create an account and sign in. In the browser: on **Upload**, click **Load demo project**; on **Convert**, click **Convert project**; on **Export**, click **Download .py**. To call the API directly, use the interactive docs at <http://127.0.0.1:8000/docs>.
+Set `NEXT_PUBLIC_NEON_AUTH_URL` to the Neon Auth endpoint (or, without `DATABASE_URL`, `LEGACYLIFT_TOKEN_SECRET` on the API for local accounts), then create an account and sign in. In the browser: on **Upload**, click **Load demo project**; on **Convert**, click **Convert project**; on **Export**, click **Download .py**. To call the API directly, use the interactive docs at <http://127.0.0.1:8000/docs>.
 
 ## Repository map
 
