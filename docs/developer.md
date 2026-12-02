@@ -23,9 +23,9 @@ Pages set metadata and render feature screens. Hooks manage workflows; `useWorks
 ## Accounts
 
 - With PostgreSQL (hosted and Docker Compose): Neon Auth only. Set `NEXT_PUBLIC_NEON_AUTH_URL` on the web build to match the backend's `LEGACYLIFT_NEON_AUTH_URL`. Compose sets it.
-- Without `DATABASE_URL` (JSON files): set a random, persistent `LEGACYLIFT_TOKEN_SECRET` on the API and leave `NEXT_PUBLIC_NEON_AUTH_URL` empty. The browser tests use this.
+- Without `NEXT_PUBLIC_NEON_AUTH_URL`: the workspace opens without sign-in. Leave `LEGACYLIFT_REQUIRE_LOGIN` off. The browser tests use this.
 
-Both use bearer tokens; project ownership is enforced by the API. Never expose database credentials or Gemini keys through public frontend variables.
+Neon Auth uses bearer tokens; project ownership is enforced by the API. Never expose database credentials or Gemini keys through public frontend variables.
 
 ## Stored data
 
@@ -57,7 +57,7 @@ The latest conversion, dependency analysis, and subsequent verification/AI revie
 | `API_URL` | Web server/build | Same-origin backend proxy |
 | `NEXT_PUBLIC_API_URL` | Web build, optional | Direct browser API origin; requires API CORS |
 | `GITHUB_PAGES` | Web build, optional | `true` builds static files for GitHub Pages under `/LegacyLift` |
-| `NEXT_PUBLIC_NEON_AUTH_URL` | Web build, optional | Neon Auth endpoint |
+| `NEXT_PUBLIC_NEON_AUTH_URL` | Web build, optional | Neon Auth endpoint; unset opens without sign-in |
 | `LEGACYLIFT_TOKEN_SECRET` | API only | Sign account tokens when `DATABASE_URL` is unset |
 | `DATABASE_URL` | API only | PostgreSQL storage; unset uses JSON |
 | `LEGACYLIFT_GEMINI_API_KEY` | API only | AI review and descriptions |

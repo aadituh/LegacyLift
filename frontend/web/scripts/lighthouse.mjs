@@ -5,45 +5,22 @@ import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:3011";
 const api = process.env.QA_API || "http://127.0.0.1:8011";
-const email = `lighthouse-${Date.now()}@example.com`;
-async function post(path, body, token) {
-  const response = await fetch(api + path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+async function post(path) {
+  const response = await fetch(api + path, { method: "POST" });
   if (!response.ok)
     throw new Error(`QA setup failed: ${path} (${response.status})`);
   return response.json();
 }
-await post("/api/auth/register", {
-  email,
-  password: "LighthouseTest123",
-  display_name: "Accessibility Reviewer",
-});
-const { token } = await post("/api/auth/login", {
-  email,
-  password: "LighthouseTest123",
-});
-const project = await post("/api/projects/demo", undefined, token);
-await post(`/api/projects/${project.id}/analyze`, undefined, token);
-await post(`/api/projects/${project.id}/convert`, undefined, token);
-await post(`/api/projects/${project.id}/verify`, undefined, token);
+const project = await post("/api/projects/demo");
+await post(`/api/projects/${project.id}/analyze`);
+await post(`/api/projects/${project.id}/convert`);
+await post(`/api/projects/${project.id}/verify`);
 const chrome = await launch({
   chromeFlags: ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage"],
 });
 try {
   const browser = await chromium.connectOverCDP(
     `http://127.0.0.1:${chrome.port}`,
-  );
-  const page = await browser.contexts()[0].newPage();
-  await page.goto(origin + "/sign-in");
-  await page.evaluate(
-    (value) => localStorage.setItem("legacylift-token", value),
-    token,
   );
   const screens = [
     ["upload", "/upload"],

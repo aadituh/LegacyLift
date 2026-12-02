@@ -4,7 +4,7 @@ The Next.js web app in [`frontend/web`](../frontend/web/README.md), shown with t
 
 ## What the app does
 
-- Sign up, sign in, and sign out, with Neon Auth or API accounts.
+- Sign up, sign in, and sign out, with Neon Auth.
 - Saved projects, the sample bank, file uploads with drag-and-drop, file removal, and project deletion.
 - A dependency map of COPY, CALL, and PERFORM references, with links back to the original source.
 - COBOL and Python side by side, with syntax highlighting, search, line wrapping, and a full-screen view. The Python is editable.

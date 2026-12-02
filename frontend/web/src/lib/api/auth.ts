@@ -1,9 +1,10 @@
 import { createAuthClient } from "@neon/auth";
 import { BetterAuthReactAdapter } from "@neon/auth/react/adapters";
-import { readStored, writeStored } from "@/lib/storage";
-import type { LoginResponse, UserResponse } from "@/types/api";
+import { writeStored } from "@/lib/storage";
+import type { UserResponse } from "@/types/api";
 import { request } from "./client";
 const authUrl = process.env.NEXT_PUBLIC_NEON_AUTH_URL?.trim();
+// Null when no Neon Auth URL is set: the workspace then opens without sign-in.
 export const authClient = authUrl
   ? createAuthClient(authUrl, {
       adapter: BetterAuthReactAdapter({
@@ -16,11 +17,6 @@ let neonSignedIn = false;
 let authRevision = 0;
 let inflightNeonToken: Promise<string> | null = null;
 export const getAuthRevision = () => authRevision;
-export function syncStoredToken(value: string) {
-  memoryToken = value;
-  inflightNeonToken = null;
-  authRevision++;
-}
 export function setNeonSignedIn(value: boolean) {
   if (neonSignedIn !== value) {
     authRevision++;
@@ -32,13 +28,6 @@ export function clearToken() {
   authRevision++;
   memoryToken = "";
   inflightNeonToken = null;
-  writeStored("legacylift-token", "");
-}
-export function setToken(token: string) {
-  authRevision++;
-  memoryToken = token;
-  inflightNeonToken = null;
-  writeStored("legacylift-token", token);
 }
 const isJwt = (value: unknown): value is string =>
   typeof value === "string" && value.split(".").length === 3;
@@ -76,8 +65,6 @@ async function fetchNeonAccessToken(): Promise<string> {
   throw new Error("Sign in again so this project is saved to your account.");
 }
 export async function getAccessToken(): Promise<string> {
-  const stored = readStored("legacylift-token");
-  if (stored) return stored;
   if (memoryToken && (!isJwt(memoryToken) || !isJwtExpiringSoon(memoryToken)))
     return memoryToken;
   if (!authClient || !neonSignedIn) return "";
@@ -94,23 +81,6 @@ export async function getAccessToken(): Promise<string> {
   inflightNeonToken = pending;
   return pending;
 }
-export async function login(email: string, password: string) {
-  const result = await request<LoginResponse>("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-  setToken(result.token);
-  return result;
-}
-export const register = (
-  email: string,
-  password: string,
-  display_name: string,
-) =>
-  request<UserResponse>("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ email, password, display_name }),
-  });
 export const getMe = () => request<UserResponse>("/api/auth/me");
 export async function logout() {
   clearToken();

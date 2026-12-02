@@ -50,7 +50,7 @@ npm ci          # Windows PowerShell: npm.cmd ci
 npm run dev     # Windows PowerShell: npm.cmd run dev
 ```
 
-Set `NEXT_PUBLIC_NEON_AUTH_URL` to the Neon Auth endpoint (or, without `DATABASE_URL`, `LEGACYLIFT_TOKEN_SECRET` on the API for local accounts), then create an account and sign in. In the browser: on **Upload**, click **Load demo project**; on **Convert**, click **Convert project**; on **Export**, click **Download .py**. To call the API directly, use the interactive docs at <http://127.0.0.1:8000/docs>.
+To sign in, set `NEXT_PUBLIC_NEON_AUTH_URL` to the Neon Auth endpoint and create an account. Without it the workspace opens without sign-in. In the browser: on **Upload**, click **Load demo project**; on **Convert**, click **Convert project**; on **Export**, click **Download .py**. To call the API directly, use the interactive docs at <http://127.0.0.1:8000/docs>.
 
 ## Repository map
 
