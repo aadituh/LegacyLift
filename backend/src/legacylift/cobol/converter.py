@@ -65,6 +65,12 @@ PROCEDURE_DIVISION = re.compile(
     re.IGNORECASE,
 )
 COPY_STMT = re.compile(r"^COPY\s+([A-Z][A-Z0-9-]*)\s*$", re.IGNORECASE)
+SELECT_STMT = re.compile(
+    r"^SELECT\s+([A-Z][A-Z0-9-]*)\s+ASSIGN\s+(?:TO\s+)?(.+?)"
+    r"(?:\s+ORGANIZATION\s+(?:IS\s+)?(?:LINE\s+)?SEQUENTIAL)?$",
+    re.IGNORECASE,
+)
+FD_STMT = re.compile(r"^FD\s+([A-Z][A-Z0-9-]*)$", re.IGNORECASE)
 
 # Elementary: level, name, PIC, optional VALUE. Trailing SIGN … is ignored.
 FIELD_ENTRY = re.compile(
@@ -153,7 +159,9 @@ ASSIGNMENT_OPERATORS = {
     ("SUBTRACT", "FROM"): "-=",
 }
 RESERVED_NAMES = (
-    set(keyword.kwlist) | set(dir(builtins)) | {"main", "Decimal", "format_edited_number"}
+    set(keyword.kwlist)
+    | set(dir(builtins))
+    | {"main", "Decimal", "CobolFile", "format_edited_number"}
 )
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
@@ -288,6 +296,21 @@ class _ChildMeta:
 
 
 @dataclass
+class FileInfo:
+    """Sequential file declared in ``FILE-CONTROL`` and ``FILE SECTION``.
+
+    Attributes:
+        py_name: Python variable holding the ``CobolFile``.
+        path_code: Python expression for the file name from ``ASSIGN TO``.
+        record_name: COBOL name of the ``FD`` record, once one is declared.
+    """
+
+    py_name: str
+    path_code: str
+    record_name: str | None = None
+
+
+@dataclass
 class FieldModel:
     """Resolved names for translation.
 
@@ -296,6 +319,7 @@ class FieldModel:
         conditions: Level-88 name → parent comparison info.
         occurs_children: Elementary name under OCCURS → child metadata.
         group_children: Elementary name under a non-OCCURS group → child metadata.
+        files: Sequential ``SELECT`` files keyed by uppercase COBOL file name.
         init_lines: Python assignments for WORKING-STORAGE.
         linkage_params: Ordered LINKAGE / USING parameter COBOL names.
         scalar_vars: Python names that need ``nonlocal`` in nested paragraphs.
@@ -309,6 +333,7 @@ class FieldModel:
     conditions: dict[str, ConditionInfo] = field(default_factory=dict)
     occurs_children: dict[str, _ChildMeta] = field(default_factory=dict)
     group_children: dict[str, _ChildMeta] = field(default_factory=dict)
+    files: dict[str, FileInfo] = field(default_factory=dict)
     init_lines: list[str] = field(default_factory=list)
     linkage_params: list[str] = field(default_factory=list)
     scalar_vars: list[str] = field(default_factory=list)
@@ -647,10 +672,17 @@ def join_continued_lines(numbered: list[tuple[int, str]]) -> list[tuple[int, str
             result[-1] = (prev_num, f"PROGRAM-ID. {line}")
             continue
 
+        # FILE-CONTROL SELECT continuation (ASSIGN / ORGANIZATION).
+        upper_line = line.upper()
+        if prev.upper().startswith("SELECT ") and upper_line.startswith(
+            ("ASSIGN ", "ORGANIZATION ", "ACCESS ", "FILE ")
+        ):
+            result[-1] = (prev_num, f"{prev} {line}")
+            continue
+
         # Storage: PIC line continued with SIGN … or other clauses (no level).
         prev_is_field = bool(_LEVEL_START.match(prev))
         cur_is_level = bool(_LEVEL_START.match(line))
-        upper_line = line.upper()
         section_header = any(
             upper_line.startswith(s)
             for s in (
@@ -659,6 +691,9 @@ def join_continued_lines(numbered: list[tuple[int, str]]) -> list[tuple[int, str
                 "FILE",
                 "PROCEDURE",
                 "LOCAL-STORAGE",
+                "ENVIRONMENT",
+                "INPUT-OUTPUT",
+                "DATA",
             )
         )
         clause_continue = upper_line.startswith(
@@ -786,7 +821,7 @@ class _PendingGroup:
     py_name: str
     occurs: int | None
     children: list[OccursChild] = field(default_factory=list)
-    section: str = "storage"  # storage | linkage
+    section: str = "storage"  # storage | linkage | file_section
 
 
 def build_field_model(
@@ -794,7 +829,7 @@ def build_field_model(
     *,
     accept_linkage: bool = False,
 ) -> tuple[FieldModel, list[str]]:
-    """Parse WORKING-STORAGE and LINKAGE into a ``FieldModel``.
+    """Parse FILE-CONTROL, FILE SECTION, WORKING-STORAGE, and LINKAGE.
 
     Args:
         numbered: Cleaned source lines with original numbers.
@@ -806,6 +841,7 @@ def build_field_model(
     """
     model = FieldModel()
     section = ""
+    current_fd: str | None = None
     stack: list[_PendingGroup] = []
     last_elementary_parent: tuple[str, str] | None = None  # (cobol, code) for 88
     linkage_order: list[str] = []
@@ -819,6 +855,19 @@ def build_field_model(
 
     for number, line in numbered:
         upper = line.upper()
+        if upper in {"ENVIRONMENT DIVISION", "CONFIGURATION SECTION", "DATA DIVISION"}:
+            close_groups_deeper_or_equal(0)
+            section = ""
+            continue
+        if upper in {"INPUT-OUTPUT SECTION", "FILE-CONTROL"}:
+            close_groups_deeper_or_equal(0)
+            section = "file_control"
+            continue
+        if upper == "FILE SECTION":
+            close_groups_deeper_or_equal(0)
+            section = "file_section"
+            current_fd = None
+            continue
         if upper == "WORKING-STORAGE SECTION":
             close_groups_deeper_or_equal(0)
             section = "storage"
@@ -832,14 +881,20 @@ def build_field_model(
                 model.notes.append(f"Line {number}: {line}")
                 model.init_lines.append(f"# TODO: COBOL line {number}: {line}")
             continue
-        if upper.endswith(" SECTION") and section in {"storage", "linkage"}:
+        if upper.endswith(" SECTION") and section in {"storage", "linkage", "file_section"}:
             close_groups_deeper_or_equal(0)
             section = "other"
             continue
         if upper.startswith("PROCEDURE DIVISION"):
             close_groups_deeper_or_equal(0)
             break
-        if not line or section not in {"storage", "linkage", "other"}:
+        if not line or section not in {
+            "storage",
+            "linkage",
+            "other",
+            "file_control",
+            "file_section",
+        }:
             continue
         if section == "other":
             todo = f"# TODO: COBOL line {number}: {line}"
@@ -848,12 +903,45 @@ def build_field_model(
             model.init_lines.append(todo)
             continue
 
+        if section == "file_control":
+            sel = SELECT_STMT.fullmatch(line)
+            if sel:
+                file_cobol = sel.group(1).upper()
+                path_val = translate_value(sel.group(2).strip(), model)
+                if path_val is not None and not path_val.is_number:
+                    py_file = variable_name(file_cobol)
+                    model.files[file_cobol] = FileInfo(py_name=py_file, path_code=path_val.code)
+                    model.init_lines.append(f"{py_file} = CobolFile({path_val.code})")
+                    continue
+            todo = f"# TODO: COBOL line {number}: {line}"
+            model.notes.append(f"Line {number}: {line}")
+            model.todos.append(todo)
+            model.init_lines.append(todo)
+            continue
+
+        emit_storage = section in {"storage", "file_section"}
+
+        if section == "file_section":
+            fd_match = FD_STMT.fullmatch(line)
+            if fd_match:
+                close_groups_deeper_or_equal(0)
+                fd_name = fd_match.group(1).upper()
+                if fd_name in model.files:
+                    current_fd = fd_name
+                else:
+                    todo = f"# TODO: COBOL line {number}: {line}"
+                    model.notes.append(f"Line {number}: {line}")
+                    model.todos.append(todo)
+                    model.init_lines.append(todo)
+                    current_fd = None
+                continue
+
         # COPY left unresolved.
         if COPY_STMT.fullmatch(line):
             todo = f"# TODO: COBOL line {number}: {line}"
             model.notes.append(f"Line {number}: {line}")
             model.todos.append(todo)
-            if section == "storage":
+            if emit_storage:
                 model.init_lines.append(todo)
             continue
 
@@ -865,7 +953,7 @@ def build_field_model(
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
                 model.todos.append(todo)
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             _parent_cobol, parent_code = last_elementary_parent
@@ -883,7 +971,7 @@ def build_field_model(
             if meta is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             is_number, is_float, integers, decimals, signed, length, edit_picture = meta
@@ -900,7 +988,7 @@ def build_field_model(
             if initial is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             py = variable_name(cobol_name)
@@ -913,7 +1001,7 @@ def build_field_model(
                 signed=signed,
                 length=length,
             )
-            if section == "storage":
+            if emit_storage:
                 model.init_lines.append(f"{py} = [{default} for _ in range({n})]")
                 model.scalar_vars.append(py)
             model.table_names.add(cobol_name.upper())
@@ -941,7 +1029,7 @@ def build_field_model(
             if meta is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             is_number, is_float, integers, decimals, signed, length, edit_picture = meta
@@ -958,7 +1046,7 @@ def build_field_model(
             if initial is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
 
@@ -1032,9 +1120,15 @@ def build_field_model(
                     length=length,
                     edit_picture=edit_picture,
                 )
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(_assign_to_target(initial.code, field_val))
                     model.scalar_vars.append(key)
+                    if (
+                        section == "file_section"
+                        and current_fd in model.files
+                        and model.files[current_fd].record_name is None
+                    ):
+                        model.files[current_fd].record_name = cobol_name.upper()
                 elif section == "linkage":
                     linkage_order.append(cobol_name.upper())
                 model.fields[cobol_name.upper()] = field_val
@@ -1072,7 +1166,7 @@ def build_field_model(
 
         todo = f"# TODO: COBOL line {number}: {line}"
         model.notes.append(f"Line {number}: {line}")
-        if section == "storage":
+        if emit_storage:
             model.init_lines.append(todo)
         # linkage unsupported lines noted but not emitted as locals
 
@@ -1089,10 +1183,11 @@ def _emit_group(
     """Emit init / register a finished group or OCCURS table."""
     name = pending.cobol_name
     py = pending.py_name
+    emit_storage = pending.section in {"storage", "file_section"}
     model.record_names.add(name)
     if pending.occurs is not None:
         record = _record_default_dict(pending.children)
-        if pending.section == "storage":
+        if emit_storage:
             model.init_lines.append(f"{py} = [{record} for _ in range({pending.occurs})]")
             model.scalar_vars.append(py)
         model.fields[name] = Value(py, False)
@@ -1103,7 +1198,7 @@ def _emit_group(
         return
 
     record = _record_default_dict(pending.children)
-    if pending.section == "storage":
+    if emit_storage:
         model.init_lines.append(f"{py} = {record}")
         model.scalar_vars.append(py)
     elif pending.section == "linkage":
@@ -1885,7 +1980,7 @@ def build_script(
     import_lines: list[str] = []
     if "Decimal(" in rendered_code:
         import_lines.append("from decimal import Decimal")
-    optional_runtime = ("format_edited_number",)
+    optional_runtime = ("CobolFile", "format_edited_number")
     runtime_imports = [
         "cobol_number",
         "cobol_text",

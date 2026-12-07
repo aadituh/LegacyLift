@@ -651,3 +651,37 @@ def test_edited_picture_inside_a_group_displays_formatted():
     assert draft.notes == []
     assert "format_edited_number" in draft.python
     assert run_python(draft.python) == "   12,500.50\n"
+
+
+FILE_PROGRAM = """IDENTIFICATION DIVISION.
+PROGRAM-ID. READER.
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+    SELECT ACCOUNT-FILE ASSIGN TO "accounts.dat"
+        ORGANIZATION IS LINE SEQUENTIAL.
+DATA DIVISION.
+FILE SECTION.
+FD  ACCOUNT-FILE.
+01  ACCOUNT-LINE PIC X(12).
+WORKING-STORAGE SECTION.
+01  WS-COUNT PIC 9 VALUE 0.
+PROCEDURE DIVISION.
+    DISPLAY WS-COUNT
+    STOP RUN.
+"""
+
+
+def test_file_control_and_fd_declare_a_sequential_file_and_its_record():
+    draft = translate_program(FILE_PROGRAM)
+    assert draft.notes == []
+    assert "account_file = CobolFile('accounts.dat')" in draft.python
+    assert "CobolFile" in draft.python.splitlines()[1]  # imported
+    assert "account_line = cobol_text(" in draft.python
+    assert run_python(draft.python) == "0\n"
+
+
+def test_fd_for_a_file_without_select_is_a_review_note():
+    source = FILE_PROGRAM.replace("FD  ACCOUNT-FILE.", "FD  OTHER-FILE.")
+    draft = translate_program(source)
+    assert draft.notes == ["Line 10: FD  OTHER-FILE"]
