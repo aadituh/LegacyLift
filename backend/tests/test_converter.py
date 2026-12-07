@@ -585,6 +585,38 @@ PROCEDURE DIVISION.
     assert output.getvalue() == "OK\n00015\n"
 
 
+CALLEE = """PROGRAM-ID. ADDFEE.
+LINKAGE SECTION.
+01 LS-BAL PIC 9(5).
+PROCEDURE DIVISION USING LS-BAL.
+    ADD 5 TO LS-BAL
+    GOBACK.
+"""
+CALLER = """PROGRAM-ID. CALLER.
+WORKING-STORAGE SECTION.
+01 WS-BAL PIC 9(5) VALUE 10.
+PROCEDURE DIVISION.
+    CALL "ADDFEE" USING WS-BAL
+    DISPLAY WS-BAL
+    STOP RUN.
+"""
+
+
+def test_call_loads_the_converted_callee_from_the_same_folder(tmp_path, monkeypatch):
+    callee = translate_program(CALLEE)
+    caller = translate_program(CALLER)
+    assert callee.notes == caller.notes == []
+    assert "load_callee(" in caller.python
+    (tmp_path / "ADDFEE.py").write_text(callee.python, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(caller.python) == "00015\n"
+
+
+def test_call_keeps_the_stub_when_the_callee_was_not_converted(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert run_python(translate_program(CALLER).python) == "00010\n"
+
+
 def test_compute_rounded_split_across_lines_joins_and_runs():
     """COMPUTE ROUNDED = on one line and the expression on the next (issue #97)."""
     source = """PROGRAM-ID. SPLIT1.

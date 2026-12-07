@@ -176,6 +176,7 @@ RESERVED_NAMES = (
         "display_group",
         "format_edited_number",
         "unpack_record",
+        "load_callee",
     }
 )
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
@@ -2121,9 +2122,15 @@ def build_script(
     stubs: list[str] = []
     if not is_callee and call_targets:
         for target in call_targets:
-            stubs.append(f"def {target}(*_args):")
+            stubs.append(f"def _stub_{target}(*_args):")
             stubs.append('    """Stub until the converted callee is loaded."""')
             stubs.append("    return _args[-1] if _args else None")
+            stubs.append("")
+            stubs.append(
+                f"{target} = load_callee("
+                f"{target!r}, _stub_{target}, globals().get('__file__'), "
+                f"current=globals().get({target!r}))"
+            )
             stubs.append("")
 
     body: list[str] = [*storage]
@@ -2184,6 +2191,7 @@ def build_script(
         "FieldSpec",
         "display_group",
         "format_edited_number",
+        "load_callee",
         "unpack_record",
     )
     runtime_imports = [
