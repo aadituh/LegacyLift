@@ -33,9 +33,10 @@ Generated drafts import::
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 _TEXT_PIC = re.compile(r"^X(?:\((\d+)\))?$|^X+$", re.IGNORECASE)
 _NINE = re.compile(r"9(?:\((\d+)\))?")
@@ -171,6 +172,33 @@ def display_number(
     if not signed:
         return body
     return f"-{body}" if negative else f"+{body}"
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    """Fixed-layout descriptor for one elementary field inside a COBOL group or record.
+
+    Attributes:
+        name: Python key for named elementary fields, or ``None`` for ``FILLER``.
+        kind: One of ``"text"``, ``"number"``, or ``"edited"``.
+        width: Byte/character width in flat records or formatted output.
+        integers: Integer digit count for ``number`` fields.
+        decimals: Fractional digit count for ``number``/``edited`` fields.
+        signed: Whether the numeric field has ``S`` or a sign symbol.
+        sign_separate: Whether the record stores a leading ``+``/``-`` byte.
+        edit_picture: Original COBOL edited picture string for ``edited`` fields.
+        default: Initial literal for ``FILLER`` slots when displaying a group.
+    """
+
+    name: str | None
+    kind: str
+    width: int
+    integers: int = 0
+    decimals: int = 0
+    signed: bool = False
+    sign_separate: bool = False
+    edit_picture: str = ""
+    default: str = ""
 
 
 class CobolFile:
@@ -339,3 +367,49 @@ def format_edited_number(value: object, picture: str) -> str:
         else:
             out_frac.append(ch)
     return f"{''.join(out_int)}.{''.join(out_frac)}"
+
+
+def unpack_record(raw: object, specs: tuple[FieldSpec, ...]) -> dict[str, Any]:
+    """Slice a flat COBOL record buffer into typed fields according to ``specs``."""
+    text = raw if isinstance(raw, str) else str(raw or "")
+    total_width = sum(spec.width for spec in specs)
+    padded = text.ljust(total_width)
+    result: dict[str, Any] = {}
+    pos = 0
+    for spec in specs:
+        chunk = padded[pos : pos + spec.width]
+        pos += spec.width
+        if spec.name is None:
+            continue
+        if spec.kind == "text":
+            result[spec.name] = cobol_text(chunk, spec.width)
+        elif spec.kind == "number":
+            result[spec.name] = _parse_record_number(chunk, spec)
+        else:
+            cleaned = chunk.replace(",", "").strip() or "0"
+            result[spec.name] = cobol_number(
+                cleaned, integers=max(spec.integers, 1), decimals=spec.decimals, signed=spec.signed
+            )
+    return result
+
+
+def _parse_record_number(chunk: str, spec: FieldSpec) -> Decimal:
+    """Parse one fixed-width numeric slice from a sequential COBOL record."""
+    stripped = chunk.strip()
+    if not stripped:
+        return cobol_number(0, integers=spec.integers, decimals=spec.decimals, signed=spec.signed)
+    if spec.sign_separate:
+        sign_char = chunk[0] if chunk and chunk[0] in "+-" else "+"
+        digits = chunk[1:].strip() or "0"
+    else:
+        sign_char = "-" if stripped.startswith("-") else "+"
+        digits = stripped.lstrip("+-") or "0"
+    if "." not in digits and spec.decimals > 0:
+        padded = digits.zfill(spec.integers + spec.decimals)
+        whole = padded[: len(padded) - spec.decimals]
+        frac = padded[len(padded) - spec.decimals :]
+        digits = f"{whole}.{frac}"
+    raw_value = f"-{digits}" if sign_char == "-" else digits
+    return cobol_number(
+        raw_value, integers=spec.integers, decimals=spec.decimals, signed=spec.signed
+    )

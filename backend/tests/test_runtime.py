@@ -8,10 +8,12 @@ import pytest
 from legacylift.cobol.converter import translate_program
 from legacylift.cobol.runtime import (
     CobolFile,
+    FieldSpec,
     cobol_number,
     cobol_text,
     display_number,
     format_edited_number,
+    unpack_record,
 )
 
 from helpers import run_python
@@ -165,3 +167,27 @@ def test_cobol_file_reopen_starts_again_and_missing_file_is_empty(tmp_path: Path
     missing = CobolFile(tmp_path / "missing.dat")
     missing.open_input()
     assert missing.read_next() is None
+
+
+def test_unpack_record_slices_an_accounts_line_into_typed_fields():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec("name", "text", 5),
+        FieldSpec(None, "text", 1),
+        FieldSpec("bal", "number", 10, integers=7, decimals=2, signed=True, sign_separate=True),
+        FieldSpec("rate", "number", 5, integers=1, decimals=4),
+    )
+    assert unpack_record("100001ALICE +00125005000250", specs) == {
+        "id": "100001",
+        "name": "ALICE",
+        "bal": Decimal("12500.50"),
+        "rate": Decimal("0.0250"),
+    }
+
+
+def test_unpack_record_pads_a_short_line_with_blanks_and_zeros():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec("amt", "number", 9, integers=7, decimals=2),
+    )
+    assert unpack_record("1002", specs) == {"id": "1002  ", "amt": Decimal("0.00")}
