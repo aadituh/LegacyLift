@@ -14,6 +14,7 @@ from legacylift.cobol.runtime import (
     display_group,
     display_number,
     format_edited_number,
+    load_callee,
     unpack_record,
 )
 
@@ -224,3 +225,25 @@ def test_display_group_fills_filler_and_missing_fields():
         FieldSpec("amt", "number", 6, integers=3, decimals=2, signed=True),
     )
     assert display_group({"id": "42", "amt": Decimal("-1.5")}, specs) == "ID:42    000-001.50"
+
+
+def _stub(*args):
+    return "stub"
+
+
+def test_load_callee_finds_the_converted_program_next_to_the_caller(tmp_path: Path):
+    (tmp_path / "TXNPOST.py").write_text("def txnpost(*args):\n    return 'posted'\n")
+    caller = tmp_path / "BANKMAIN.py"
+    callee = load_callee("TXNPOST", _stub, caller_file=caller)
+    assert callee() == "posted"
+
+
+def test_load_callee_falls_back_to_the_stub_when_no_program_matches(tmp_path: Path):
+    assert load_callee("INTCALC", _stub, caller_file=tmp_path / "BANKMAIN.py") is _stub
+
+
+def test_load_callee_keeps_a_function_that_is_already_loaded(tmp_path: Path):
+    def loaded(*args):
+        return "already"
+
+    assert load_callee("TXNPOST", _stub, caller_file=tmp_path / "x.py", current=loaded) is loaded

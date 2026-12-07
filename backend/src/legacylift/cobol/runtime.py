@@ -32,6 +32,7 @@ Generated drafts import::
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
@@ -435,3 +436,43 @@ def display_group(group: dict[str, Any], specs: tuple[FieldSpec, ...]) -> str:
                 )
             )
     return "".join(parts)
+
+
+def load_callee(
+    name: str,
+    fallback: Any,
+    caller_file: str | Path | None = None,
+    current: Any = None,
+) -> Any:
+    """Load a sibling converted callee module matching ``name``, or return ``fallback``."""
+    if callable(current):
+        return current
+    folders: list[Path] = []
+    if caller_file:
+        folders.append(Path(caller_file).resolve().parent)
+    folders.append(Path.cwd())
+    target_lower = name.lower()
+    seen: set[Path] = set()
+    for folder in folders:
+        resolved = folder.resolve()
+        if resolved in seen or not resolved.is_dir():
+            continue
+        seen.add(resolved)
+        candidates = sorted(
+            (
+                entry
+                for entry in resolved.iterdir()
+                if entry.is_file() and entry.stem.lower() == target_lower
+            ),
+            key=lambda p: (p.suffix != ".py", p.name),
+        )
+        for path in candidates:
+            spec = importlib.util.spec_from_file_location(f"legacylift_callee_{target_lower}", path)
+            if spec is None or spec.loader is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            callee = getattr(module, name, None) or getattr(module, target_lower, None)
+            if callable(callee):
+                return callee
+    return fallback
