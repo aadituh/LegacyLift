@@ -106,7 +106,9 @@ def test_demo_project_is_the_sample_bank(client):
 def test_demo_project_converts_and_matches_the_recorded_month_end(client):
     demo = client.post("/api/projects/demo").json()
     result = client.post(f"/api/projects/{demo['id']}/convert").json()
-    assert result["status"] == "review_required"
+    # Every bank program now converts with no review notes.
+    assert result["status"] == "draft"
+    assert [f["source_name"] for f in result["files"] if f["notes"]] == []
     python = {file["source_name"]: file["python"] for file in result["files"]}
     assert run_python(python["MONTHEND.cbl"]) == (RECORDED / "MONTHEND.out").read_text("utf-8")
 

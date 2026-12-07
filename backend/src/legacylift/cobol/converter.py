@@ -168,7 +168,15 @@ ASSIGNMENT_OPERATORS = {
 RESERVED_NAMES = (
     set(keyword.kwlist)
     | set(dir(builtins))
-    | {"main", "Decimal", "CobolFile", "FieldSpec", "format_edited_number", "unpack_record"}
+    | {
+        "main",
+        "Decimal",
+        "CobolFile",
+        "FieldSpec",
+        "display_group",
+        "format_edited_number",
+        "unpack_record",
+    }
 )
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
@@ -1458,9 +1466,9 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
 
     Returns:
         A ``print(...)`` call, or ``None`` when an item can't be printed
-        exactly. A group or a whole table is ``None``: COBOL prints its
-        bytes in storage order, and the Python dict or list doesn't keep
-        that layout.
+        exactly. A flat group or one subscripted ``OCCURS`` row prints through
+        ``display_group`` so the COBOL byte layout and ``FILLER`` padding match;
+        a whole unsubscripted table is ``None`` and becomes a review note.
 
     Example:
         >>> translate_display('"HI"', FieldModel())
@@ -1470,10 +1478,12 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
     items = DISPLAY_ITEM.findall(items_text)
     if not items or DISPLAY_ITEM.sub("", items_text).strip():
         return None
+    occurs_tables = {n for n, _ in _occurs_table_names(model)}
     codes = []
     for item in items:
-        base = item.split("(", 1)[0].strip().upper()
-        if base in model.record_names or item.strip().upper() in model.table_names:
+        stripped = item.strip()
+        base = stripped.split("(", 1)[0].strip().upper()
+        if stripped.upper() in model.table_names or (base in occurs_tables and "(" not in stripped):
             return None
         value = translate_value(item, model)
         if value is None:
@@ -1481,6 +1491,12 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
         # Don't print boolean condition expressions as fields.
         if item.upper() in model.conditions:
             return None
+        if base in model.record_names:
+            spec_var = model.record_specs.get(base)
+            if spec_var is None:
+                return None
+            codes.append(f"display_group({value.code}, {spec_var})")
+            continue
         codes.append(_display_expr(value))
     return f"print({', '.join(codes)}, sep='')"
 
@@ -2163,7 +2179,13 @@ def build_script(
     import_lines: list[str] = []
     if "Decimal(" in rendered_code:
         import_lines.append("from decimal import Decimal")
-    optional_runtime = ("CobolFile", "FieldSpec", "format_edited_number", "unpack_record")
+    optional_runtime = (
+        "CobolFile",
+        "FieldSpec",
+        "display_group",
+        "format_edited_number",
+        "unpack_record",
+    )
     runtime_imports = [
         "cobol_number",
         "cobol_text",

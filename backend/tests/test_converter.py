@@ -381,17 +381,41 @@ PROCEDURE DIVISION.
 
 
 @pytest.mark.parametrize(
+    ("storage", "item", "expected"),
+    [
+        (
+            '01 LINE-OUT.\n   05 A PIC X(2) VALUE "AB".\n   05 B PIC X(2) VALUE "CD".',
+            "LINE-OUT",
+            "ABCD\n",
+        ),
+        (
+            '01 LINE-OUT.\n   05 FILLER PIC X VALUE "*".\n   05 A PIC X(2) VALUE "AB".',
+            "LINE-OUT",
+            "*AB\n",
+        ),
+        (
+            '01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".',
+            "ROW(1)",
+            "AB\n",
+        ),
+    ],
+)
+def test_display_of_flat_group_prints_cobol_bytes(storage: str, item: str, expected: str):
+    """DISPLAY of a flat group or one OCCURS record prints fixed-width fields and FILLER."""
+    draft = translate_program(program(storage, f"DISPLAY {item}."))
+    assert draft.notes == []
+    assert run_python(draft.python) == expected
+
+
+@pytest.mark.parametrize(
     ("storage", "item"),
     [
-        ('01 LINE-OUT.\n   05 A PIC X(2) VALUE "AB".\n   05 B PIC X(2) VALUE "CD".', "LINE-OUT"),
-        ('01 LINE-OUT.\n   05 FILLER PIC X VALUE "*".\n   05 A PIC X(2) VALUE "AB".', "LINE-OUT"),
-        ('01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".', "ROW(1)"),
         ('01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".', "ROW"),
         ('01 TBL.\n   05 X OCCURS 2 TIMES PIC X VALUE "A".', "X"),
     ],
 )
 def test_display_of_a_group_becomes_a_review_note(storage: str, item: str):
-    """DISPLAY of a group or whole table prints its bytes in COBOL; refuse, don't print a dict."""
+    """DISPLAY of a whole unsubscripted OCCURS table becomes a review note."""
     draft = translate_program(program(storage, f"DISPLAY {item}."))
     assert any(note.endswith(f"DISPLAY {item}") for note in draft.notes)
     printed = run_python(draft.python)
@@ -764,3 +788,15 @@ def test_read_into_a_group_record_fills_its_fields(tmp_path, monkeypatch):
     (tmp_path / "accounts.dat").write_text("100002 -000006500\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert run_python(draft.python) == "100002|-0000065.00\n"
+
+
+def test_display_of_a_read_record_prints_numbers_signs_and_filler_like_cobol():
+    source = program(
+        ACCOUNT_GROUP,
+        'MOVE "100001 -001250050" TO ACCT.\nDISPLAY "[" ACCT "]".',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "display_group(" in draft.python
+    # FILLER prints as a space; the signed field prints like a DISPLAY of that field.
+    assert run_python(draft.python) == "[100001 -0012500.50]\n"

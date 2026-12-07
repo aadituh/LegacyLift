@@ -179,7 +179,7 @@ class ProjectService:
         >>> project = service.create_demo_project()
         >>> run = service.convert(project)
         >>> run.kind, run.status, run.files[0].python_name
-        (<RunKind.CONVERT: 'convert'>, <RunStatus.REVIEW_REQUIRED: 'review_required'>, 'BANKMAIN.py')
+        (<RunKind.CONVERT: 'convert'>, <RunStatus.DRAFT: 'draft'>, 'BANKMAIN.py')
         >>> service.get_run(project, run.id) is run
         True
     """
