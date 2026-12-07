@@ -246,6 +246,47 @@ def test_review_decision_routes_save_and_restore(tmp_path):
     assert restored.json()["decisions"] == []
 
 
+def test_approving_todo_fix_clears_resolved_notes_and_sets_draft_status(tmp_path):
+    from legacylift.storage import ProjectStore
+
+    service = ProjectService(ProjectStore(tmp_path, max_projects=10))
+    project = service.create_project("TodoClear")
+    draft = ConvertedProjectFile(
+        source_file_id="1",
+        source_name="audit.cbl",
+        python_name="audit.py",
+        program_name="AUDIT",
+        python="x = 1\n# TODO: COBOL line 16: STRING A B INTO C\nprint(x)\n",
+        notes=["Line 16: STRING A B INTO C"],
+        status=RunStatus.REVIEW_REQUIRED,
+    )
+    service._save_run(project, RunKind.CONVERT, RunStatus.REVIEW_REQUIRED, [draft])
+    service._save_run(
+        project,
+        RunKind.AI_REVIEW,
+        RunStatus.CONCERNS,
+        reviews=[
+            FileReview(
+                source_name="audit.cbl",
+                python_name="audit.py",
+                concerns=[
+                    LineFinding(
+                        cobol_lines=[16],
+                        python_lines=[2],
+                        detail="Join strings.",
+                        suggestion="c = f'{a}{b}'",
+                    )
+                ],
+            )
+        ],
+    )
+    run = service.decide(project, [_choice("audit.py", [2], ReviewAction.APPROVE)])
+    assert run.status == RunStatus.DRAFT
+    assert run.files[0].status == RunStatus.DRAFT
+    assert run.files[0].notes == []
+    assert "# TODO:" not in run.files[0].python
+
+
 def _choice(python_name: str, python_lines: list[int], decision: ReviewAction):
     from legacylift.models import ReviewDecision
 
