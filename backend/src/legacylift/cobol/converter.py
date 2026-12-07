@@ -50,7 +50,12 @@ import traceback
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from legacylift.cobol.runtime import analyze_numeric_picture, analyze_text_length
+from legacylift.cobol.runtime import (
+    analyze_edited_picture,
+    analyze_numeric_picture,
+    analyze_text_length,
+    edited_picture_width,
+)
 from legacylift.errors import ConversionError
 from legacylift.models import PythonDraft
 
@@ -64,7 +69,7 @@ COPY_STMT = re.compile(r"^COPY\s+([A-Z][A-Z0-9-]*)\s*$", re.IGNORECASE)
 # Elementary: level, name, PIC, optional VALUE. Trailing SIGN … is ignored.
 FIELD_ENTRY = re.compile(
     r"^(0[1-9]|[1-4]\d|77)\s+([A-Z][A-Z0-9-]*)\s+"
-    r"PIC(?:TURE)?\s+(S?9+(?:\(\d+\))?(?:V9+(?:\(\d+\))?)?|X+(?:\(\d+\))?)"
+    r"PIC(?:TURE)?(?:\s+IS)?\s+(\S+)"
     r"(?:\s+VALUE(?:\s+IS)?\s+(.+?))?"
     r"(?:\s+SIGN\b.*)?$",
     re.IGNORECASE,
@@ -147,7 +152,9 @@ ASSIGNMENT_OPERATORS = {
     ("ADD", "TO"): "+=",
     ("SUBTRACT", "FROM"): "-=",
 }
-RESERVED_NAMES = set(keyword.kwlist) | set(dir(builtins)) | {"main", "Decimal"}
+RESERVED_NAMES = (
+    set(keyword.kwlist) | set(dir(builtins)) | {"main", "Decimal", "format_edited_number"}
+)
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
 NOT_PARAGRAPH_NAMES = frozenset(
@@ -199,7 +206,8 @@ class Value(NamedTuple):
         integers: ``9`` digits left of ``V`` (0 for text).
         decimals: ``9`` digits right of ``V``.
         signed: ``True`` for ``S9…`` pictures.
-        length: ``PIC X(n)`` length (0 for numbers).
+        length: ``PIC X(n)`` or edited display width (0 for plain numbers).
+        edit_picture: COBOL edited ``PIC`` mask when the field is edited numeric.
     """
 
     code: str
@@ -209,6 +217,7 @@ class Value(NamedTuple):
     decimals: int = 0
     signed: bool = False
     length: int = 0
+    edit_picture: str = ""
 
 
 class VerificationResult(NamedTuple):
@@ -247,6 +256,7 @@ class OccursChild:
     decimals: int = 0
     signed: bool = False
     length: int = 0
+    edit_picture: str = ""
 
 
 @dataclass(frozen=True)
@@ -261,6 +271,7 @@ class _ChildMeta:
     decimals: int = 0
     signed: bool = False
     length: int = 0
+    edit_picture: str = ""
 
     def to_value(self, code: str) -> Value:
         """Build a ``Value`` wrapping ``code`` with this child's type metadata."""
@@ -272,6 +283,7 @@ class _ChildMeta:
             decimals=self.decimals,
             signed=self.signed,
             length=self.length,
+            edit_picture=self.edit_picture,
         )
 
 
@@ -363,18 +375,25 @@ def picture_is_float(picture: str) -> bool:
     return "V" in picture.upper()
 
 
-def _pic_meta(picture: str) -> tuple[bool, bool, int, int, bool, int]:
-    """Return (is_number, is_float, integers, decimals, signed, length)."""
+def _pic_meta(picture: str) -> tuple[bool, bool, int, int, bool, int, str] | None:
+    """Return ``(is_number, is_float, integers, decimals, signed, length, edit_picture)``.
+
+    ``None`` when the picture is neither plain numeric, text, nor a supported
+    edited numeric mask.
+    """
     text_len = analyze_text_length(picture)
     numeric = analyze_numeric_picture(picture)
     is_float = picture_is_float(picture)
     if numeric is not None:
-        return True, is_float, numeric.integers, numeric.decimals, numeric.signed, 0
+        return True, is_float, numeric.integers, numeric.decimals, numeric.signed, 0, ""
     if text_len is not None:
-        return False, False, 0, 0, False, text_len
-    # Fallback for unexpected PIC shapes that still matched FIELD_ENTRY.
-    is_number = picture.upper().lstrip("S")[0] == "9"
-    return is_number, is_float, 0, 0, False, 0
+        return False, False, 0, 0, False, text_len, ""
+    edited = analyze_edited_picture(picture)
+    if edited is not None:
+        integers, decimals, signed = edited
+        width = edited_picture_width(picture)
+        return True, decimals > 0, integers, decimals, signed, width, picture.strip()
+    return None
 
 
 def _value_for_field(
@@ -386,6 +405,7 @@ def _value_for_field(
     decimals: int = 0,
     signed: bool = False,
     length: int = 0,
+    edit_picture: str = "",
 ) -> Value:
     return Value(
         code,
@@ -395,6 +415,7 @@ def _value_for_field(
         decimals=decimals,
         signed=signed,
         length=length,
+        edit_picture=edit_picture,
     )
 
 
@@ -414,6 +435,8 @@ def _store_text(expr: str, target: Value) -> str:
 
 def _display_expr(value: Value) -> str:
     """Python expression that prints a field with COBOL DISPLAY formatting."""
+    if value.edit_picture:
+        return f"format_edited_number({value.code}, {value.edit_picture!r})"
     if value.is_number:
         return (
             f"display_number({value.code}, integers={value.integers}, "
@@ -856,7 +879,14 @@ def build_field_model(
                 continue
             level = int(level_s)
             close_groups_deeper_or_equal(level)
-            is_number, is_float, integers, decimals, signed, length = _pic_meta(picture)
+            meta = _pic_meta(picture)
+            if meta is None:
+                todo = f"# TODO: COBOL line {number}: {line}"
+                model.notes.append(f"Line {number}: {line}")
+                if section == "storage":
+                    model.init_lines.append(todo)
+                continue
+            is_number, is_float, integers, decimals, signed, length, edit_picture = meta
             initial = _initial_from_text(
                 initial_text,
                 is_number,
@@ -895,6 +925,7 @@ def build_field_model(
                 decimals=decimals,
                 signed=signed,
                 length=length,
+                edit_picture=edit_picture,
             )
             last_elementary_parent = (cobol_name.upper(), f"{py}[0]")
             continue
@@ -906,7 +937,14 @@ def build_field_model(
                 continue
             level = int(level_s)
             close_groups_deeper_or_equal(level)
-            is_number, is_float, integers, decimals, signed, length = _pic_meta(picture)
+            meta = _pic_meta(picture)
+            if meta is None:
+                todo = f"# TODO: COBOL line {number}: {line}"
+                model.notes.append(f"Line {number}: {line}")
+                if section == "storage":
+                    model.init_lines.append(todo)
+                continue
+            is_number, is_float, integers, decimals, signed, length, edit_picture = meta
             initial = _initial_from_text(
                 initial_text,
                 is_number,
@@ -942,6 +980,7 @@ def build_field_model(
                 decimals=decimals,
                 signed=signed,
                 length=length,
+                edit_picture=edit_picture,
             )
             # Nested under an OCCURS or group?
             if stack and stack[-1].occurs is not None:
@@ -956,6 +995,7 @@ def build_field_model(
                     decimals=decimals,
                     signed=signed,
                     length=length,
+                    edit_picture=edit_picture,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -974,6 +1014,7 @@ def build_field_model(
                     decimals=decimals,
                     signed=signed,
                     length=length,
+                    edit_picture=edit_picture,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -989,6 +1030,7 @@ def build_field_model(
                     decimals=decimals,
                     signed=signed,
                     length=length,
+                    edit_picture=edit_picture,
                 )
                 if section == "storage":
                     model.init_lines.append(_assign_to_target(initial.code, field_val))
@@ -1843,9 +1885,14 @@ def build_script(
     import_lines: list[str] = []
     if "Decimal(" in rendered_code:
         import_lines.append("from decimal import Decimal")
-    import_lines.append(
-        "from legacylift.cobol.runtime import cobol_number, cobol_text, display_number"
-    )
+    optional_runtime = ("format_edited_number",)
+    runtime_imports = [
+        "cobol_number",
+        "cobol_text",
+        "display_number",
+        *(sym for sym in optional_runtime if sym in rendered_code),
+    ]
+    import_lines.append(f"from legacylift.cobol.runtime import {', '.join(runtime_imports)}")
 
     header = [
         f"# Draft conversion of {program_name}. Review TODO lines before use.",

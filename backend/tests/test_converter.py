@@ -72,10 +72,10 @@ def test_supported_code_converts_and_runs(storage, procedure, printed):
             ['Line 3: 01 N PIC 9 VALUE "ten"', "Line 5: DISPLAY N"],
         ),
         (
-            # Edited PIC still unsupported; groups and level 88 convert elsewhere.
-            "01 AMT PIC ZZZ9.",
+            # Packed decimal COMP-3 still unsupported; edited PICs convert directly.
+            "01 AMT PIC 9(4) COMP-3.",
             "DISPLAY 1.",
-            ["Line 3: 01 AMT PIC ZZZ9"],
+            ["Line 3: 01 AMT PIC 9(4) COMP-3"],
         ),
         (
             "01 WS-DAYS PIC 999 VALUE 30.\nLINKAGE SECTION.\n01 LS-DAYS PIC 999.",  # parameters
@@ -619,3 +619,35 @@ def test_paragraph_with_only_review_notes_still_compiles():
     draft = translate_program(source)
     assert draft.notes == ["Line 8: OPEN INPUT ACCT-FILE"]
     assert run_python(draft.python) == "START\n"
+
+
+def test_edited_picture_and_negated_condition_translate():
+    """Edited numeric PICs format like COBOL DISPLAY and NOT = avoids 'not =='."""
+    source = """PROGRAM-ID. EDIT1.
+WORKING-STORAGE SECTION.
+01 WS-A PIC 9(3) VALUE 4.
+01 WS-OUT PIC ZZ9.
+01 WS-BAL PIC S9(5)V99 VALUE -65.
+01 WS-BAL-OUT PIC -,---,--9.99.
+PROCEDURE DIVISION.
+    MOVE WS-A TO WS-OUT
+    MOVE WS-BAL TO WS-BAL-OUT
+    IF WS-A NOT = 5
+        DISPLAY WS-OUT "|" WS-BAL-OUT
+    END-IF
+    STOP RUN.
+"""
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == "  4|      -65.00\n"
+
+
+def test_edited_picture_inside_a_group_displays_formatted():
+    source = program(
+        "01 STMT.\n   05 BAL PIC Z,ZZZ,ZZ9.99.",
+        "MOVE 12500.5 TO BAL.\nDISPLAY BAL.",
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "format_edited_number" in draft.python
+    assert run_python(draft.python) == "   12,500.50\n"
