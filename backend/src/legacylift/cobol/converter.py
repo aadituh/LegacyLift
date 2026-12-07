@@ -1095,31 +1095,87 @@ def translate_condition(text: str, model: FieldModel) -> str | None:
     if not tokens or token_re.sub("", text).strip():
         return None
 
+    negated_ops = {"=": "!=", "==": "!=", "<>": "==", ">": "<=", "<": ">=", ">=": "<", "<=": ">"}
+    compare_ops = {"=", "==", "<>", "!=", ">", "<", ">=", "<="}
     parts: list[str] = []
-    for token in tokens:
+    last_lhs: str | None = None
+    last_op: str | None = None
+    after_logic = False
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
         tu = token.upper()
-        if tu == "AND":
-            parts.append("and")
-        elif tu == "OR":
-            parts.append("or")
-        elif tu == "NOT":
+        next_tu = tokens[i + 1].upper() if i + 1 < len(tokens) else ""
+        if tu == "NOT" and next_tu in negated_ops:
+            op = negated_ops[next_tu]
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
+            parts.append(op)
+            last_op = op
+            after_logic = False
+            i += 2
+            continue
+        if tu in {"AND", "OR"}:
+            parts.append(tu.lower())
+            after_logic = True
+            i += 1
+            continue
+        if tu == "NOT":
             parts.append("not")
-        elif tu in {"=", "=="}:
+            after_logic = False
+            i += 1
+            continue
+        if tu in {"=", "=="}:
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
             parts.append("==")
-        elif tu == "<>":
+            last_op = "=="
+            after_logic = False
+            i += 1
+            continue
+        if tu == "<>":
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
             parts.append("!=")
-        elif tu in {">", "<", ">=", "<=", "(", ")"}:
-            parts.append(tu)
-        else:
-            value = translate_value(token, model)
-            if value is None:
-                return None
-            # Level-88 resolve_name returns a comparison already parenthesized;
-            # bare condition names are handled above. Field refs use .code.
-            if token.upper() in model.conditions:
-                parts.append(value.code)
+            last_op = "!="
+            after_logic = False
+            i += 1
+            continue
+        if tu in {">", "<", ">=", "<=", "(", ")"}:
+            if tu != "(" and tu != ")" and after_logic and last_lhs is not None:
+                parts.append(last_lhs)
+            if tu not in {"(", ")"}:
+                last_op = tu
             else:
-                parts.append(value.code)
+                last_lhs = None
+                last_op = None
+            parts.append(tu)
+            after_logic = False
+            i += 1
+            continue
+
+        value = translate_value(token, model)
+        if value is None:
+            return None
+        if (
+            after_logic
+            and last_lhs is not None
+            and last_op is not None
+            and tu not in model.conditions
+            and next_tu not in compare_ops
+            and not (
+                next_tu == "NOT" and i + 2 < len(tokens) and tokens[i + 2].upper() in negated_ops
+            )
+        ):
+            parts.append(f"{last_lhs} {last_op} {value.code}")
+        else:
+            parts.append(value.code)
+            if next_tu in compare_ops or (
+                next_tu == "NOT" and i + 2 < len(tokens) and tokens[i + 2].upper() in negated_ops
+            ):
+                last_lhs = value.code
+        after_logic = False
+        i += 1
     return " ".join(parts)
 
 

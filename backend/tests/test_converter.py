@@ -270,6 +270,28 @@ def test_decimal_literals_stay_exact():
     assert run_python(draft.python) == "435\n"
 
 
+@pytest.mark.parametrize(
+    ("condition", "printed"),
+    [
+        ("N NOT = 5", "Y\n"),  # N is 7
+        ("N NOT < 7", "Y\n"),
+        ("N NOT > 6", "N\n"),
+        ("N <> 7", "N\n"),
+        ("N = 5 OR 7", "Y\n"),  # abbreviated: N = 5 OR N = 7
+        ("N > 5 AND < 8", "Y\n"),  # abbreviated: N > 5 AND N < 8
+        ("N > 5 AND NOT = 7", "N\n"),  # abbreviated: N > 5 AND N != 7
+    ],
+)
+def test_negated_and_abbreviated_conditions_convert(condition, printed):
+    source = program(
+        "01 N PIC 99 VALUE 7.",
+        f'IF {condition}\n    DISPLAY "Y"\nELSE\n    DISPLAY "N"\nEND-IF.',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == printed
+
+
 def test_unsupported_lines_remain_visible_as_review_notes_on_draft():
     """Acceptance: lines that still cannot convert stay visible as review notes."""
     source = program(
