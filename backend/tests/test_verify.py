@@ -134,12 +134,12 @@ def test_verified_when_every_program_prints_the_same(client: TestClient):
     assert body["note"] == "COBOL and Python outputs matched for every program."
 
 
-def test_walkthrough_files_verify_bankmain_monthend_and_feesched(client: TestClient):
+def test_walkthrough_files_verify_bankmain_monthend_feesched_and_flag_auditrpt(client: TestClient):
     """docs/walkthrough.md: upload every file in src/legacylift/data/ at once."""
     names = sorted(
         path.name for path in SAMPLE.iterdir() if path.suffix in {".cbl", ".cpy", ".dat"}
     )
-    assert len(names) == 10  # the most one project holds
+    assert len(names) == 11
     use_runner(
         client,
         FakeRunner(
@@ -149,6 +149,7 @@ def test_walkthrough_files_verify_bankmain_monthend_and_feesched(client: TestCli
                 ),
                 "FEESCHED.cbl": printed((RECORDED / "FEESCHED.out").read_text()),
                 "MONTHEND.cbl": printed((RECORDED / "MONTHEND.out").read_text()),
+                "AUDITRPT.cbl": printed((RECORDED / "AUDITRPT.out").read_text()),
             }
         ),
     )
@@ -158,6 +159,7 @@ def test_walkthrough_files_verify_bankmain_monthend_and_feesched(client: TestCli
         "BANKMAIN.cbl": True,
         "FEESCHED.cbl": True,
         "MONTHEND.cbl": True,
+        "AUDITRPT.cbl": False,
     }
 
 
