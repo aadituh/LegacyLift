@@ -56,6 +56,7 @@ from legacylift.models import (
 from legacylift.providers import ModelChoice, TranslationRequest, Translator
 from legacylift.providers.types import GroqSnapshot, TranslationResponse
 from legacylift.sample_data import DEMO_FILES, DEMO_NAME
+from legacylift.schemas import ProjectSummary
 from legacylift.services.conversion import conversion_status, convert_file, python_file_name
 from legacylift.services.uploads import KIND_BY_SUFFIX, RawUpload, decode_upload
 from legacylift.services.verification import Runner, verify_project
@@ -299,6 +300,13 @@ class ProjectService:
         if owner_id is None:
             return projects
         return [project for project in projects if project.owner_id == owner_id]
+
+    def list_project_summaries(
+        self, owner_id: str | None = None, *, match_unowned: bool = False
+    ) -> list[ProjectSummary]:
+        """Return newest-first project summaries without loading file or run blobs."""
+        with self._lock:
+            return self.store.list_summaries(owner_id, match_unowned=match_unowned)
 
     def delete_project(self, project: Project) -> None:
         """Delete a project, its files, and its runs.
