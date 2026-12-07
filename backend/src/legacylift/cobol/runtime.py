@@ -413,3 +413,25 @@ def _parse_record_number(chunk: str, spec: FieldSpec) -> Decimal:
     return cobol_number(
         raw_value, integers=spec.integers, decimals=spec.decimals, signed=spec.signed
     )
+
+
+def display_group(group: dict[str, Any], specs: tuple[FieldSpec, ...]) -> str:
+    """Format a flat COBOL group record for ``DISPLAY`` using ``specs``."""
+    parts: list[str] = []
+    for spec in specs:
+        if spec.name is None:
+            parts.append(cobol_text(spec.default, spec.width))
+        elif spec.kind == "text":
+            parts.append(cobol_text(group.get(spec.name, spec.default), spec.width))
+        elif spec.kind == "edited":
+            parts.append(format_edited_number(group.get(spec.name, 0), spec.edit_picture))
+        else:
+            parts.append(
+                display_number(
+                    group.get(spec.name, 0),
+                    integers=spec.integers,
+                    decimals=spec.decimals,
+                    signed=spec.signed,
+                )
+            )
+    return "".join(parts)

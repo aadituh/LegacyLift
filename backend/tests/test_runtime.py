@@ -11,6 +11,7 @@ from legacylift.cobol.runtime import (
     FieldSpec,
     cobol_number,
     cobol_text,
+    display_group,
     display_number,
     format_edited_number,
     unpack_record,
@@ -191,3 +192,35 @@ def test_unpack_record_pads_a_short_line_with_blanks_and_zeros():
         FieldSpec("amt", "number", 9, integers=7, decimals=2),
     )
     assert unpack_record("1002", specs) == {"id": "1002  ", "amt": Decimal("0.00")}
+
+
+def test_unpack_record_and_display_group_preserve_layout():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec(None, "text", 1, default=" "),
+        FieldSpec(
+            "bal", "edited", 12, integers=7, decimals=2, signed=True, edit_picture="-,---,--9.99"
+        ),
+    )
+    unpacked = unpack_record(
+        "100001+001250050",
+        (
+            FieldSpec("id", "text", 6),
+            FieldSpec("bal", "number", 10, integers=7, decimals=2, signed=True, sign_separate=True),
+        ),
+    )
+    assert unpacked == {"id": "100001", "bal": Decimal("12500.50")}
+    assert (
+        display_group({"id": unpacked["id"], "bal": unpacked["bal"]}, specs)
+        == "100001    12,500.50"
+    )
+
+
+def test_display_group_fills_filler_and_missing_fields():
+    specs = (
+        FieldSpec(None, "text", 3, default="ID:"),
+        FieldSpec("id", "text", 6),
+        FieldSpec("count", "number", 3, integers=3),
+        FieldSpec("amt", "number", 6, integers=3, decimals=2, signed=True),
+    )
+    assert display_group({"id": "42", "amt": Decimal("-1.5")}, specs) == "ID:42    000-001.50"
