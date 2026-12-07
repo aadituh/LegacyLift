@@ -10,6 +10,7 @@ from legacylift.cobol.dependencies import find_dependencies
 from legacylift.cobol.describe import build_prompt, describe_map
 from legacylift.cobol.parser import parse_program
 from legacylift.errors import ProjectStateError
+from legacylift.providers.types import TranslationResponse
 
 from helpers import make_client
 
@@ -107,3 +108,18 @@ def test_describe_endpoint_returns_mocked_map(
 
 def test_describe_and_ai_review_use_the_same_model():
     assert describe.GEMINI_MODEL == ai_review.GEMINI_MODEL == "gemini-3.5-flash-lite"
+
+
+def test_describe_routes_to_groq_when_gemini_key_is_unset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = make_client(tmp_path, groq_api_key="groq-test-key")
+    monkeypatch.setattr(
+        client.app.state.project_service.translator.groq,
+        "translate",
+        lambda request: TranslationResponse(text=FAKE_MAP, provider="groq", model="llama-test"),
+    )
+    base = _upload_bank(client)
+    response = client.post(f"{base}/describe?mode=groq")
+    assert response.status_code == 200
+    assert response.json()["shared_data"] == "They share ACCTDEF."

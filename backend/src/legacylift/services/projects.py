@@ -531,9 +531,10 @@ class ProjectService:
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
         if not programs:
             raise ProjectStateError("Upload a .cbl or .cob program before describing it.")
+        selected = choice or ModelChoice()
+        self._require_provider_key(selected)
         parsed = [parse_program(file.name, file.content) for file in programs]
         catalog = [file.name for file in project.files]
-        selected = choice or ModelChoice()
 
         def send(prompt: str, api_key: str) -> str:
             response = self.translator.translate(
@@ -547,7 +548,12 @@ class ProjectService:
             )
             return response.text
 
-        return describe_map(parsed, catalog, api_key=self.gemini_api_key, complete_prompt=send)
+        return describe_map(
+            parsed,
+            catalog,
+            api_key=self.gemini_api_key or "__provider_routed__",
+            complete_prompt=send,
+        )
 
     def convert(self, project: Project) -> Run:
         """Convert every program in a project and save the results in a convert run.
