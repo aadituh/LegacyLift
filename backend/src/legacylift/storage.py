@@ -14,7 +14,8 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from legacylift.errors import ConflictError
-from legacylift.models import Project, User
+from legacylift.models import FileKind, Project, RunSummary, User
+from legacylift.schemas import ProjectSummary
 
 
 class ProjectRepository(Protocol):
@@ -28,6 +29,11 @@ class ProjectRepository(Protocol):
 
     def all(self) -> list[Project]:
         """Return every stored project, oldest first."""
+
+    def list_summaries(
+        self, owner_id: str | None = None, *, match_unowned: bool = False
+    ) -> list[ProjectSummary]:
+        """Return project summaries newest first, filtered by owner without loading file blobs."""
 
     def delete(self, project_id: str) -> None:
         """Remove a project."""
@@ -114,6 +120,36 @@ class ProjectStore:
             The projects in the order they were added.
         """
         return list(self._projects.values())
+
+    def list_summaries(
+        self, owner_id: str | None = None, *, match_unowned: bool = False
+    ) -> list[ProjectSummary]:
+        """Return matching project summaries newest first."""
+        projects = list(self._projects.values())[::-1]
+        if match_unowned:
+            projects = [p for p in projects if p.owner_id is None]
+        elif owner_id is not None:
+            projects = [p for p in projects if p.owner_id == owner_id]
+        summaries: list[ProjectSummary] = []
+        for project in projects:
+            counts = {kind: 0 for kind in FileKind}
+            for file in project.files:
+                counts[file.kind] += 1
+            last = project.runs[-1] if project.runs else None
+            summaries.append(
+                ProjectSummary(
+                    id=project.id,
+                    name=project.name,
+                    created_at=project.created_at,
+                    program_count=counts[FileKind.PROGRAM],
+                    copybook_count=counts[FileKind.COPYBOOK],
+                    data_file_count=counts[FileKind.DATA],
+                    last_run=RunSummary.model_validate(last, from_attributes=True)
+                    if last is not None
+                    else None,
+                )
+            )
+        return summaries
 
     def delete(self, project_id: str) -> None:
         """Remove a project and its file. Does nothing if there is no such project.
