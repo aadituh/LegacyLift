@@ -249,6 +249,32 @@ class OccursChild:
     length: int = 0
 
 
+@dataclass(frozen=True)
+class _ChildMeta:
+    """Metadata for a child field nested under an ``OCCURS`` table or flat group."""
+
+    container_code: str
+    key: str
+    is_number: bool
+    is_float: bool
+    integers: int = 0
+    decimals: int = 0
+    signed: bool = False
+    length: int = 0
+
+    def to_value(self, code: str) -> Value:
+        """Build a ``Value`` wrapping ``code`` with this child's type metadata."""
+        return Value(
+            code,
+            self.is_number,
+            self.is_float,
+            integers=self.integers,
+            decimals=self.decimals,
+            signed=self.signed,
+            length=self.length,
+        )
+
+
 @dataclass
 class FieldModel:
     """Resolved names for translation.
@@ -256,8 +282,8 @@ class FieldModel:
     Attributes:
         fields: COBOL name → access ``Value`` (scalars, groups, or whole tables).
         conditions: Level-88 name → parent comparison info.
-        occurs_children: Elementary name under OCCURS → (table_code, dict_key, types).
-        group_children: Elementary name under a non-OCCURS group → (group_code, key, types).
+        occurs_children: Elementary name under OCCURS → child metadata.
+        group_children: Elementary name under a non-OCCURS group → child metadata.
         init_lines: Python assignments for WORKING-STORAGE.
         linkage_params: Ordered LINKAGE / USING parameter COBOL names.
         scalar_vars: Python names that need ``nonlocal`` in nested paragraphs.
@@ -269,12 +295,8 @@ class FieldModel:
 
     fields: dict[str, Value] = field(default_factory=dict)
     conditions: dict[str, ConditionInfo] = field(default_factory=dict)
-    occurs_children: dict[str, tuple[str, str, bool, bool, int, int, bool, int]] = field(
-        default_factory=dict
-    )
-    group_children: dict[str, tuple[str, str, bool, bool, int, int, bool, int]] = field(
-        default_factory=dict
-    )
+    occurs_children: dict[str, _ChildMeta] = field(default_factory=dict)
+    group_children: dict[str, _ChildMeta] = field(default_factory=dict)
     init_lines: list[str] = field(default_factory=list)
     linkage_params: list[str] = field(default_factory=list)
     scalar_vars: list[str] = field(default_factory=list)
@@ -480,18 +502,8 @@ def resolve_name(text: str, model: FieldModel) -> Value | None:
     if upper in model.fields:
         return model.fields[upper]
     if upper in model.group_children:
-        group_code, key, is_number, is_float, integers, decimals, signed, length = (
-            model.group_children[upper]
-        )
-        return _value_for_field(
-            f'{group_code}["{key}"]',
-            is_number=is_number,
-            is_float=is_float,
-            integers=integers,
-            decimals=decimals,
-            signed=signed,
-            length=length,
-        )
+        meta = model.group_children[upper]
+        return meta.to_value(f'{meta.container_code}["{meta.key}"]')
     if upper in model.occurs_children:
         # Unsubscripted OCCURS child is ambiguous; leave unsupported.
         return None
@@ -516,18 +528,8 @@ def resolve_subscript(name: str, index_text: str, model: FieldModel) -> Value | 
     occurs_tables = {n for n, _ in _occurs_table_names(model)}
 
     if upper in model.occurs_children:
-        table_code, key, is_number, is_float, integers, decimals, signed, length = (
-            model.occurs_children[upper]
-        )
-        return _value_for_field(
-            f'{table_code}[{index_expr}]["{key}"]',
-            is_number=is_number,
-            is_float=is_float,
-            integers=integers,
-            decimals=decimals,
-            signed=signed,
-            length=length,
-        )
+        meta = model.occurs_children[upper]
+        return meta.to_value(f'{meta.container_code}[{index_expr}]["{meta.key}"]')
 
     if upper in model.fields:
         table = model.fields[upper]
@@ -543,12 +545,12 @@ def _occurs_table_names(model: FieldModel) -> list[tuple[str, str]]:
     """COBOL names that are OCCURS tables (list variables)."""
     names: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for table_code, _key, *_rest in model.occurs_children.values():
-        if table_code not in seen:
-            seen.add(table_code)
+    for meta in model.occurs_children.values():
+        if meta.container_code not in seen:
+            seen.add(meta.container_code)
             for cobol, value in model.fields.items():
-                if value.code == table_code:
-                    names.append((cobol, table_code))
+                if value.code == meta.container_code:
+                    names.append((cobol, meta.container_code))
                     break
     return names
 
@@ -945,15 +947,15 @@ def build_field_model(
             if stack and stack[-1].occurs is not None:
                 stack[-1].children.append(child)
                 table_py = stack[-1].py_name
-                model.occurs_children[cobol_name.upper()] = (
+                model.occurs_children[cobol_name.upper()] = _ChildMeta(
                     table_py,
                     key,
                     is_number,
                     is_float,
-                    integers,
-                    decimals,
-                    signed,
-                    length,
+                    integers=integers,
+                    decimals=decimals,
+                    signed=signed,
+                    length=length,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -963,15 +965,15 @@ def build_field_model(
                 # Non-OCCURS group child.
                 stack[-1].children.append(child)
                 group_py = stack[-1].py_name
-                model.group_children[cobol_name.upper()] = (
+                model.group_children[cobol_name.upper()] = _ChildMeta(
                     group_py,
                     key,
                     is_number,
                     is_float,
-                    integers,
-                    decimals,
-                    signed,
-                    length,
+                    integers=integers,
+                    decimals=decimals,
+                    signed=signed,
+                    length=length,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -1342,19 +1344,9 @@ def translate_set(line: str, model: FieldModel) -> str | None:
             parent_val = field_val
             break
     if parent_val is None:
-        for group_code, key, is_number, is_float, integers, decimals, signed, length in (
-            *model.group_children.values(),
-        ):
-            if f'{group_code}["{key}"]' == cond.parent_code:
-                parent_val = _value_for_field(
-                    cond.parent_code,
-                    is_number=is_number,
-                    is_float=is_float,
-                    integers=integers,
-                    decimals=decimals,
-                    signed=signed,
-                    length=length,
-                )
+        for meta in model.group_children.values():
+            if f'{meta.container_code}["{meta.key}"]' == cond.parent_code:
+                parent_val = meta.to_value(cond.parent_code)
                 break
     if parent_val is not None and (parent_val.is_number or parent_val.length):
         return _assign_to_target(cond.value.code, parent_val)
@@ -1416,7 +1408,8 @@ def translate_call(
                     # Groups are in fields with is_number False; elementary text too.
                     # Distinguish: group names are keys that own group_children values.
                     is_group = any(
-                        g == field_val.code for g, _k, *_r in model.group_children.values()
+                        meta.container_code == field_val.code
+                        for meta in model.group_children.values()
                     )
                     if not is_group:
                         last_scalar = value.code
@@ -1960,8 +1953,8 @@ def translate_program(
         # Last elementary USING item (not a group that owns children).
         for cobol in reversed(using_names):
             is_group = any(
-                model.fields.get(cobol, Value("", False)).code == g
-                for g, _k, *_rest in model.group_children.values()
+                model.fields.get(cobol, Value("", False)).code == meta.container_code
+                for meta in model.group_children.values()
             )
             if is_group:
                 continue
