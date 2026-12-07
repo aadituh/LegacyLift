@@ -309,6 +309,32 @@ def test_review_drops_a_suggestion_outside_the_python_file(tmp_path, monkeypatch
     assert saved["files"][0]["python"] == original
 
 
+def test_review_drops_non_contiguous_line_suggestion(tmp_path, monkeypatch):
+    client = make_client(tmp_path, gemini_api_key="test-key")
+    created = client.post("/api/projects", json={"name": "Hello"}).json()
+    project = f"/api/projects/{created['id']}"
+    client.post(f"{project}/files", files=[("files", ("hello.cbl", HELLO))])
+    client.post(f"{project}/convert")
+
+    monkeypatch.setattr(
+        "legacylift.services.projects.request_gemini_review",
+        lambda *args, **kwargs: ProgramFindings(
+            matches=[],
+            concerns=[
+                LineFinding(
+                    cobol_lines=[9],
+                    python_lines=[1, 3],
+                    detail="Spans a gap.",
+                    suggestion="print('nope')",
+                )
+            ],
+        ),
+    )
+    concerns = client.post(f"{project}/ai-review").json()["files"][0]["concerns"]
+    assert concerns[0]["suggestion"] is None
+    assert concerns[0]["detail"] == "Spans a gap."
+
+
 def test_clear_review_when_the_model_reports_no_concerns(tmp_path, monkeypatch):
     client = make_client(tmp_path, gemini_api_key="test-key")
     created = client.post("/api/projects", json={"name": "Hello"}).json()
