@@ -168,7 +168,7 @@ ASSIGNMENT_OPERATORS = {
 RESERVED_NAMES = (
     set(keyword.kwlist)
     | set(dir(builtins))
-    | {"main", "Decimal", "CobolFile", "format_edited_number"}
+    | {"main", "Decimal", "CobolFile", "FieldSpec", "format_edited_number", "unpack_record"}
 )
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
@@ -261,7 +261,7 @@ class ConditionInfo:
 
 @dataclass
 class OccursChild:
-    """One elementary field inside an OCCURS record dict."""
+    """One elementary field (or ``FILLER`` slot) inside a group or OCCURS record."""
 
     key: str
     is_number: bool
@@ -272,6 +272,9 @@ class OccursChild:
     signed: bool = False
     length: int = 0
     edit_picture: str = ""
+    sign_separate: bool = False
+    is_filler: bool = False
+    raw_default_code: str = "''"
 
 
 @dataclass(frozen=True)
@@ -327,6 +330,7 @@ class FieldModel:
         occurs_children: Elementary name under OCCURS → child metadata.
         group_children: Elementary name under a non-OCCURS group → child metadata.
         files: Sequential ``SELECT`` files keyed by uppercase COBOL file name.
+        record_specs: Record/group name → Python tuple variable name of ``FieldSpec``s.
         init_lines: Python assignments for WORKING-STORAGE.
         linkage_params: Ordered LINKAGE / USING parameter COBOL names.
         scalar_vars: Python names that need ``nonlocal`` in nested paragraphs.
@@ -341,6 +345,7 @@ class FieldModel:
     occurs_children: dict[str, _ChildMeta] = field(default_factory=dict)
     group_children: dict[str, _ChildMeta] = field(default_factory=dict)
     files: dict[str, FileInfo] = field(default_factory=dict)
+    record_specs: dict[str, str] = field(default_factory=dict)
     init_lines: list[str] = field(default_factory=list)
     linkage_params: list[str] = field(default_factory=list)
     scalar_vars: list[str] = field(default_factory=list)
@@ -816,9 +821,41 @@ def _initial_from_text(
 
 
 def _record_default_dict(children: list[OccursChild]) -> str:
-    """Python dict literal for one OCCURS record."""
+    """Python dict literal for one OCCURS or flat group record."""
     parts = [f'"{c.key}": {c.default_code}' for c in children]
     return "{" + ", ".join(parts) + "}"
+
+
+def _record_spec_code(children: list[OccursChild]) -> str:
+    """Python ``FieldSpec`` tuple expression describing one record's fixed layout."""
+    specs: list[str] = []
+    for c in children:
+        if c.edit_picture:
+            kind = "edited"
+            width = c.length
+        elif c.is_number:
+            kind = "number"
+            width = c.integers + c.decimals + (1 if c.sign_separate else 0)
+        else:
+            kind = "text"
+            width = c.length
+        name_expr = "None" if c.is_filler else repr(c.key)
+        args = [name_expr, repr(kind), str(width)]
+        if c.integers:
+            args.append(f"integers={c.integers}")
+        if c.decimals:
+            args.append(f"decimals={c.decimals}")
+        if c.signed:
+            args.append("signed=True")
+        if c.sign_separate:
+            args.append("sign_separate=True")
+        if c.edit_picture:
+            args.append(f"edit_picture={c.edit_picture!r}")
+        if c.is_filler:
+            args.append(f"default={c.raw_default_code}")
+        specs.append(f"FieldSpec({', '.join(args)})")
+    trailing = "," if len(specs) == 1 else ""
+    return f"({', '.join(specs)}{trailing})"
 
 
 @dataclass
@@ -828,6 +865,7 @@ class _PendingGroup:
     py_name: str
     occurs: int | None
     children: list[OccursChild] = field(default_factory=list)
+    layout_children: list[OccursChild] = field(default_factory=list)
     section: str = "storage"  # storage | linkage | file_section
 
 
@@ -1028,8 +1066,6 @@ def build_field_model(
         elem = FIELD_ENTRY.fullmatch(line)
         if elem:
             level_s, cobol_name, picture, initial_text = elem.groups()
-            if cobol_name.upper() == "FILLER":
-                continue
             level = int(level_s)
             close_groups_deeper_or_equal(level)
             meta = _pic_meta(picture)
@@ -1040,6 +1076,7 @@ def build_field_model(
                     model.init_lines.append(todo)
                 continue
             is_number, is_float, integers, decimals, signed, length, edit_picture = meta
+            sign_separate = bool(re.search(r"\bSIGN\b.*\bSEPARATE\b", line, re.IGNORECASE))
             initial = _initial_from_text(
                 initial_text,
                 is_number,
@@ -1057,7 +1094,8 @@ def build_field_model(
                     model.init_lines.append(todo)
                 continue
 
-            key = variable_name(cobol_name)
+            is_filler = cobol_name.upper() == "FILLER"
+            key = "" if is_filler else variable_name(cobol_name)
             default = _default_expr(
                 initial.code,
                 is_number=is_number,
@@ -1076,10 +1114,19 @@ def build_field_model(
                 signed=signed,
                 length=length,
                 edit_picture=edit_picture,
+                sign_separate=sign_separate,
+                is_filler=is_filler,
+                raw_default_code=initial.code,
             )
+            if is_filler:
+                if stack:
+                    stack[-1].layout_children.append(child)
+                continue
+
             # Nested under an OCCURS or group?
             if stack and stack[-1].occurs is not None:
                 stack[-1].children.append(child)
+                stack[-1].layout_children.append(child)
                 table_py = stack[-1].py_name
                 model.occurs_children[cobol_name.upper()] = _ChildMeta(
                     table_py,
@@ -1099,6 +1146,7 @@ def build_field_model(
             elif stack:
                 # Non-OCCURS group child.
                 stack[-1].children.append(child)
+                stack[-1].layout_children.append(child)
                 group_py = stack[-1].py_name
                 model.group_children[cobol_name.upper()] = _ChildMeta(
                     group_py,
@@ -1197,10 +1245,16 @@ def _emit_group(
         if emit_storage:
             model.init_lines.append(f"{py} = [{record} for _ in range({pending.occurs})]")
             model.scalar_vars.append(py)
+            if pending.layout_children:
+                spec_var = f"_spec_{py}"
+                model.init_lines.append(
+                    f"{spec_var} = {_record_spec_code(pending.layout_children)}"
+                )
+                model.record_specs[name] = spec_var
         model.fields[name] = Value(py, False)
         return
 
-    if not pending.children:
+    if not pending.children and not pending.layout_children:
         # Empty group header (e.g. wrapper around OCCURS child already emitted).
         return
 
@@ -1208,6 +1262,10 @@ def _emit_group(
     if emit_storage:
         model.init_lines.append(f"{py} = {record}")
         model.scalar_vars.append(py)
+        if pending.layout_children:
+            spec_var = f"_spec_{py}"
+            model.init_lines.append(f"{spec_var} = {_record_spec_code(pending.layout_children)}")
+            model.record_specs[name] = spec_var
     elif pending.section == "linkage":
         linkage_order.append(name)
     model.fields[name] = Value(py, False)
@@ -1461,7 +1519,21 @@ def translate_assignment(line: str, model: FieldModel) -> str | None:
     if operator is None or target is None:
         return None
     value = translate_value(value_text, model)
-    if value is None or not _types_compatible(value, target):
+    if value is None:
+        return None
+
+    target_base = target_name.split("(", 1)[0].strip().upper()
+    occurs_tables = {n for n, _ in _occurs_table_names(model)}
+    is_record = target_base in model.record_names and (
+        target_base not in occurs_tables or "(" in target_name
+    )
+    if is_record:
+        spec_var = model.record_specs.get(target_base)
+        if operator != "=" or spec_var is None or value.is_number:
+            return None
+        return f"{target.code} = unpack_record({value.code}, {spec_var})"
+
+    if not _types_compatible(value, target):
         return None
     if operator != "=" and not target.is_number:
         return None
@@ -1872,9 +1944,12 @@ def translate_procedure_blocks(
         ], j
 
     def _assign_read_target(target_cobol: str, expr: str) -> str | None:
+        base = target_cobol.split("(", 1)[0].strip().upper()
         val = resolve_name(target_cobol, model)
         if val is None:
             return None
+        if base in model.record_specs:
+            return f"{val.code} = unpack_record({expr}, {model.record_specs[base]})"
         if not val.is_number:
             return _store_text(expr, val)
         return None
@@ -2088,7 +2163,7 @@ def build_script(
     import_lines: list[str] = []
     if "Decimal(" in rendered_code:
         import_lines.append("from decimal import Decimal")
-    optional_runtime = ("CobolFile", "format_edited_number")
+    optional_runtime = ("CobolFile", "FieldSpec", "format_edited_number", "unpack_record")
     runtime_imports = [
         "cobol_number",
         "cobol_text",

@@ -723,3 +723,44 @@ def test_read_of_an_undeclared_file_is_a_review_note_and_its_branches_do_not_run
     draft = translate_program(program("01 N PIC 9.", procedure))
     assert draft.notes == ["Line 5: READ OTHER-FILE"]
     assert run_python(draft.python) == ""
+
+
+ACCOUNT_GROUP = (
+    "01 ACCT.\n   05 ACCT-ID PIC X(6).\n   05 FILLER PIC X.\n"
+    "   05 ACCT-BAL PIC S9(7)V99 SIGN LEADING SEPARATE."
+)
+
+
+def test_move_text_into_a_group_splits_it_into_the_fields():
+    source = program(
+        ACCOUNT_GROUP,
+        'MOVE "100001 +001250050" TO ACCT.\nDISPLAY ACCT-ID "|" ACCT-BAL.',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "unpack_record(" in draft.python
+    assert run_python(draft.python) == "100001|+0012500.50\n"
+
+
+def test_move_text_into_one_row_of_an_occurs_table_fills_that_row():
+    source = program(
+        "01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 CODE-A PIC X(2).\n      10 QTY PIC 99.",
+        'MOVE "AB07" TO ROW(2).\nDISPLAY CODE-A(2) QTY(2).',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == "AB07\n"
+
+
+def test_read_into_a_group_record_fills_its_fields(tmp_path, monkeypatch):
+    source = FILE_PROGRAM.split("WORKING-STORAGE SECTION.")[0] + (
+        "WORKING-STORAGE SECTION.\n" + ACCOUNT_GROUP + "\n"
+        "PROCEDURE DIVISION.\n    OPEN INPUT ACCOUNT-FILE\n"
+        "    READ ACCOUNT-FILE INTO ACCT\n    END-READ\n    CLOSE ACCOUNT-FILE\n"
+        '    DISPLAY ACCT-ID "|" ACCT-BAL\n    STOP RUN.\n'
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    (tmp_path / "accounts.dat").write_text("100002 -000006500\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(draft.python) == "100002|-0000065.00\n"
