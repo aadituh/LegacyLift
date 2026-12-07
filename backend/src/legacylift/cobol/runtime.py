@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import re
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from pathlib import Path
 from typing import NamedTuple
 
 _TEXT_PIC = re.compile(r"^X(?:\((\d+)\))?$|^X+$", re.IGNORECASE)
@@ -170,6 +171,37 @@ def display_number(
     if not signed:
         return body
     return f"-{body}" if negative else f"+{body}"
+
+
+class CobolFile:
+    """Sequential line reader matching COBOL ``OPEN INPUT`` / ``READ`` / ``CLOSE``."""
+
+    def __init__(self, path: str | Path) -> None:
+        """Bind a sequential file handle to ``path`` relative to the working folder."""
+        self.path = Path(path)
+        self._lines: list[str] = []
+        self._index = 0
+
+    def open_input(self) -> None:
+        """Open the file from the beginning and load its lines."""
+        if not self.path.is_file():
+            self._lines = []
+        else:
+            self._lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()
+        self._index = 0
+
+    def read_next(self) -> str | None:
+        """Return the next sequential line, or ``None`` when at EOF."""
+        if self._index >= len(self._lines):
+            return None
+        line = self._lines[self._index]
+        self._index += 1
+        return line
+
+    def close(self) -> None:
+        """Release buffered lines and reset the file position."""
+        self._lines = []
+        self._index = 0
 
 
 def _expand_picture(picture: str) -> str:

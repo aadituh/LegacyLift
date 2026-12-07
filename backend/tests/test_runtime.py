@@ -7,6 +7,7 @@ import pytest
 
 from legacylift.cobol.converter import translate_program
 from legacylift.cobol.runtime import (
+    CobolFile,
     cobol_number,
     cobol_text,
     display_number,
@@ -138,3 +139,29 @@ def test_bankmain_heading_and_fee_fields_use_cobol_padding():
 )
 def test_format_edited_number_matches_cobol(value, picture, expected):
     assert format_edited_number(value, picture) == expected
+
+
+def test_cobol_file_reads_lines_in_order_then_reports_end(tmp_path: Path):
+    path = tmp_path / "accounts.dat"
+    path.write_text("100001ALICE\n100002BOB\n", encoding="utf-8")
+    accounts = CobolFile(path)
+    accounts.open_input()
+    assert accounts.read_next() == "100001ALICE"
+    assert accounts.read_next() == "100002BOB"
+    assert accounts.read_next() is None  # AT END
+    accounts.close()
+    assert accounts.read_next() is None
+
+
+def test_cobol_file_reopen_starts_again_and_missing_file_is_empty(tmp_path: Path):
+    path = tmp_path / "transactions.dat"
+    path.write_text("A\nB\n", encoding="utf-8")
+    txns = CobolFile(path)
+    txns.open_input()
+    assert txns.read_next() == "A"
+    txns.open_input()
+    assert txns.read_next() == "A"
+
+    missing = CobolFile(tmp_path / "missing.dat")
+    missing.open_input()
+    assert missing.read_next() is None
