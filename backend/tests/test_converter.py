@@ -95,6 +95,29 @@ def test_unsupported_code_goes_to_review_and_still_runs(storage, procedure, note
     run_python(draft.python)
 
 
+@pytest.mark.parametrize(
+    "procedure",
+    [
+        'PERFORM UNTIL N IS NUMERIC\n    DISPLAY "LOOP"\nEND-PERFORM.',
+        'PERFORM VARYING N FROM 1 BY 1 UNTIL N IS NUMERIC\n    DISPLAY "LOOP"\nEND-PERFORM.',
+    ],
+)
+def test_unsupported_loop_is_a_review_note_and_its_body_does_not_run(procedure):
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert len(draft.notes) == 1
+    assert run_python(draft.python) == ""
+
+
+def test_unsupported_when_is_a_review_note_and_its_branch_does_not_run():
+    procedure = (
+        'EVALUATE TRUE\n    WHEN N IS NUMERIC\n        DISPLAY "A"\n'
+        '    WHEN OTHER\n        DISPLAY "B"\nEND-EVALUATE.'
+    )
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert len(draft.notes) == 1
+    assert run_python(draft.python) == "B\n"
+
+
 @pytest.mark.parametrize("verb", ["MOVE", "ADD", "SUBTRACT"])
 def test_very_long_line_converts_quickly(verb):
     started = time.perf_counter()

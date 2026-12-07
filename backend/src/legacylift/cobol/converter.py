@@ -1649,7 +1649,9 @@ def translate_procedure_blocks(
             if cond is None:
                 notes.append(f"Line {number_w}: {when_line}")
                 out.append(f"# TODO: COBOL line {number_w}: {when_line}")
-                out.extend(when_body)
+                out.append("if False:" if branch_index == 0 else "elif False:")
+                out.extend(_indent_block(when_body))
+                branch_index += 1
                 continue
 
             if branch_index == 0:
@@ -1675,7 +1677,7 @@ def translate_procedure_blocks(
             j += 1
         if cond is None:
             notes.append(f"Line {number}: {line}")
-            return [f"# TODO: COBOL line {number}: {line}", *body], j
+            return [f"# TODO: COBOL line {number}: {line}", "if False:", *_indent_block(body)], j
         return [f"while not ({cond}):", *_indent_block(body)], j
 
     def translate_perform_varying(start: int) -> tuple[list[str], int]:
@@ -1694,7 +1696,7 @@ def translate_procedure_blocks(
             j += 1
         if None in (var, from_v, by_v, cond):
             notes.append(f"Line {number}: {line}")
-            return [f"# TODO: COBOL line {number}: {line}", *body], j
+            return [f"# TODO: COBOL line {number}: {line}", "if False:", *_indent_block(body)], j
         assert var is not None and from_v is not None and by_v is not None and cond is not None
         inner = [*body, f"{var.code} += {by_v.code}"]
         return [
