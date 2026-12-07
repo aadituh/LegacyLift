@@ -148,10 +148,12 @@ def verify_project(
     data_files = {f.name: f.content for f in project.files if f.kind == FileKind.DATA}
     calls = called_programs(programs.values())
     called = {name for targets in calls.values() for name in targets}
+    converted_list = list(converted)
+    converted_by_source = {item.source_name: item for item in converted_list}
 
     checks: list[EquivalenceCheck] = []
     compared = False
-    for file in converted:
+    for file in converted_list:
         source = by_id.get(file.source_file_id)
         if source is not None and source.name in called:
             continue
@@ -164,8 +166,13 @@ def verify_project(
             check.error = RUNNER_OFF
         else:
             sources = {name: programs[name].content for name in [source.name, *calls[source.name]]}
+            scripts = {file.python_name: file.python}
+            for callee_name in calls[source.name]:
+                callee = converted_by_source.get(callee_name)
+                if callee is not None:
+                    scripts[callee.python_name] = callee.python
             try:
-                _run_both(runner, check, sources, copybooks, data_files, file.python)
+                _run_both(runner, check, sources, copybooks, data_files, scripts)
                 compared = True
             except RunnerError as error:
                 check.error = str(error)
@@ -253,7 +260,7 @@ def _run_both(
     sources: dict[str, str],
     copybooks: dict[str, str],
     data_files: dict[str, str],
-    python: str,
+    scripts: dict[str, str],
 ) -> None:
     """Run the COBOL (first of ``sources`` is the main program) and the Python; fill in ``check``."""
     main = next(iter(sources))
@@ -263,7 +270,7 @@ def _run_both(
         check.error = f"The COBOL did not compile:\n{cobol.stderr.strip()}"
         return
     name = check.python_name
-    result = runner.run_python({name: python}, main=name, data_files=data_files)
+    result = runner.run_python(scripts, main=name, data_files=data_files)
     check.python_stdout = result.stdout
     same, check.diff = compare_outputs(cobol.stdout, result.stdout)
     failures = [_failure("COBOL", cobol), _failure("Python", result)]
