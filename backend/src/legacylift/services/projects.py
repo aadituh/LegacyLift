@@ -483,6 +483,8 @@ class ProjectService:
             >>> run.programs[0].program_id
             'BANKMAIN'
         """
+        with self._lock:
+            self._refresh(project)
         if not project.files:
             raise ProjectStateError("Upload files before analyzing.")
 
@@ -534,6 +536,8 @@ class ProjectService:
             ProjectStateError: The project has no files or no programs, or the
                 Gemini key is unset.
         """
+        with self._lock:
+            self._refresh(project)
         if not project.files:
             raise ProjectStateError("Upload files before analyzing.")
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
@@ -579,6 +583,8 @@ class ProjectService:
             ProjectStateError: If the project has no ``.cbl`` or ``.cob`` files.
             ConversionError: If a program cannot be converted.
         """
+        with self._lock:
+            self._refresh(project)
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
         if not programs:
             raise ProjectStateError("Upload a .cbl or .cob program before converting.")
@@ -629,6 +635,8 @@ class ProjectService:
                 ...
             legacylift.errors.ProjectStateError: Convert the project before requesting verification.
         """
+        with self._lock:
+            self._refresh(project)
         latest = self._python_to_verify(project)
         status, checks = verify_project(self.runner, project, latest.files)
         return self._save_run(project, RunKind.VERIFY, status, checks=checks)
@@ -655,6 +663,8 @@ class ProjectService:
                 concern with no safe suggestion, or names lines the file does
                 not have.
         """
+        with self._lock:
+            self._refresh(project)
         draft = self._latest_convert(project)
         review_run = self._ai_review_after(project, draft)
         prior = self._prior_human_review_decisions(project, draft)
@@ -694,6 +704,8 @@ class ProjectService:
         Raises:
             ProjectStateError: The project has not been converted.
         """
+        with self._lock:
+            self._refresh(project)
         draft = self._latest_convert(project)
         files = [converted.model_copy(deep=True) for converted in draft.files]
         return self._save_run(project, RunKind.HUMAN_REVIEW, draft.status, files, decisions=[])
@@ -779,6 +791,8 @@ class ProjectService:
             ProjectStateError: The project has not been converted, or the API key is unset.
             AIReviewError: Every selected provider failed, or Gemini timed out.
         """
+        with self._lock:
+            self._refresh(project)
         convert_runs = [run for run in project.runs if run.kind == RunKind.CONVERT]
         if not convert_runs:
             raise ProjectStateError("Convert the project before requesting an AI review.")
