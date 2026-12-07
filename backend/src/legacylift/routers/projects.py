@@ -35,13 +35,11 @@ from legacylift.schemas import (
     GroqUsageResponse,
     ProjectListResponse,
     ProjectResponse,
-    ProjectSummary,
     ReviewDecisionsRequest,
     RunsResponse,
     UploadResponse,
     VerifyResponse,
 )
-from legacylift.services.projects import file_counts
 from legacylift.services.uploads import read_uploads
 
 router = APIRouter(
@@ -77,19 +75,9 @@ def list_projects(service: ProjectServiceDep, user: ActiveUserDep) -> ProjectLis
     have no owner are listed.
     """
     if user is None:
-        projects = [project for project in service.list_projects() if project.owner_id is None]
+        summaries = service.list_project_summaries(match_unowned=True)
     else:
-        projects = service.list_projects(user.id)
-    summaries = [
-        ProjectSummary(
-            id=project.id,
-            name=project.name,
-            created_at=project.created_at,
-            last_run=project.runs[-1] if project.runs else None,
-            **file_counts(project).model_dump(),
-        )
-        for project in projects
-    ]
+        summaries = service.list_project_summaries(user.id)
     return ProjectListResponse(projects=summaries)
 
 
