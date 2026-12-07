@@ -30,9 +30,11 @@ from legacylift.models import (
     Run,
     RunKind,
     RunStatus,
+    RunSummary,
     SourceFile,
     UnresolvedDependency,
 )
+from legacylift.schemas import ProjectSummary
 
 
 def find_schema() -> Path:
@@ -250,6 +252,90 @@ class NeonProjectStore:
         """
         with self._rows() as connection:
             return self._load_projects(connection, None)
+
+    def list_summaries(
+        self, owner_id: str | None = None, *, match_unowned: bool = False
+    ) -> list[ProjectSummary]:
+        """Return metadata-only project summaries newest first without loading blobs."""
+        if match_unowned:
+            where = sql.SQL("WHERE owner_id IS NULL")
+            params: tuple[object, ...] = ()
+        elif owner_id is not None:
+            where = sql.SQL("WHERE owner_id = %s")
+            params = (owner_id,)
+        else:
+            where = sql.SQL("")
+            params = ()
+
+        with self._rows() as connection:
+            project_rows = connection.execute(
+                sql.SQL(
+                    "SELECT id, name, created_at FROM projects {} ORDER BY created_at, id"
+                ).format(where),
+                params,
+            ).fetchall()
+            if not project_rows:
+                return []
+            ids = [str(row["id"]) for row in project_rows]
+            with connection.pipeline():
+                counts_cur = connection.execute(
+                    """
+                    SELECT project_id, kind, count(*) AS total
+                    FROM source_files
+                    WHERE project_id = ANY(%s)
+                    GROUP BY project_id, kind
+                    """,
+                    (ids,),
+                )
+                runs_cur = connection.execute(
+                    """
+                    SELECT DISTINCT ON (project_id)
+                        project_id, id, kind, status, created_at
+                    FROM runs
+                    WHERE project_id = ANY(%s)
+                    ORDER BY project_id, position DESC
+                    """,
+                    (ids,),
+                )
+            counts_by_project: dict[str, dict[str, int]] = {}
+            for row in counts_cur.fetchall():
+                pid = str(row["project_id"])
+                counts_by_project.setdefault(pid, {})[str(row["kind"])] = _int(row["total"])
+            last_run_by_project: dict[str, RunSummary] = {}
+            for row in runs_cur.fetchall():
+                pid = str(row["project_id"])
+                last_run_by_project[pid] = RunSummary(
+                    id=str(row["id"]),
+                    kind=RunKind(str(row["kind"])),
+                    status=RunStatus(str(row["status"])),
+                    created_at=_datetime(row["created_at"]),
+                )
+
+        ordered = sorted(
+            project_rows,
+            key=lambda row: (
+                _datetime(row["created_at"]),
+                int(str(row["id"])) if str(row["id"]).isdigit() else 0,
+                str(row["id"]),
+            ),
+            reverse=True,
+        )
+        summaries: list[ProjectSummary] = []
+        for row in ordered:
+            pid = str(row["id"])
+            counts = counts_by_project.get(pid, {})
+            summaries.append(
+                ProjectSummary(
+                    id=pid,
+                    name=str(row["name"]),
+                    created_at=_datetime(row["created_at"]),
+                    program_count=counts.get(FileKind.PROGRAM.value, 0),
+                    copybook_count=counts.get(FileKind.COPYBOOK.value, 0),
+                    data_file_count=counts.get(FileKind.DATA.value, 0),
+                    last_run=last_run_by_project.get(pid),
+                )
+            )
+        return summaries
 
     def delete(self, project_id: str) -> None:
         """Remove a project, its files, and its runs.
