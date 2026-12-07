@@ -181,7 +181,7 @@ class ProjectService:
         >>> project = service.create_demo_project()
         >>> run = service.convert(project)
         >>> run.kind, run.status, run.files[0].python_name
-        (<RunKind.CONVERT: 'convert'>, <RunStatus.DRAFT: 'draft'>, 'BANKMAIN.py')
+        (<RunKind.CONVERT: 'convert'>, <RunStatus.REVIEW_REQUIRED: 'review_required'>, 'BANKMAIN.py')
         >>> service.get_run(project, run.id) is run
         True
     """
@@ -480,7 +480,7 @@ class ProjectService:
             >>> service = ProjectService(ProjectStore(data_dir=None, max_projects=10))
             >>> run, counts = service.analyze(service.create_demo_project())
             >>> run.status, counts.program_count, counts.copybook_count, counts.data_file_count
-            (<RunStatus.ANALYZED: 'analyzed'>, 5, 3, 2)
+            (<RunStatus.ANALYZED: 'analyzed'>, 6, 3, 2)
             >>> run.programs[0].program_id
             'BANKMAIN'
         """
