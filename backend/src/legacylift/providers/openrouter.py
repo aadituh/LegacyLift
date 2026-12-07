@@ -404,7 +404,9 @@ class OpenRouterProvider:
         prompt = (
             "Output only JSON "
             '{"matches":[{"cobol_lines":[1],"python_lines":[1],"detail":"text",'
-            '"suggestion":null}],"concerns":[]}. Integer line numbers. Analysis: '
+            '"suggestion":null}],'
+            '"concerns":[{"cobol_lines":[2],"python_lines":[2],"detail":"text",'
+            '"suggestion":null}]}. Integer line numbers. Analysis: '
             f"{excerpt}"
         )
         http_request = urllib.request.Request(
@@ -468,7 +470,8 @@ def _chat_body(request: TranslationRequest, *, reasoning: bool = True) -> dict[s
         prompt = (
             f"{request.prompt}\n\n"
             'Respond with JSON: {"matches":[{"cobol_lines":[],"python_lines":[],"detail":"",'
-            '"suggestion":null}],"concerns":[]}'
+            '"suggestion":null}],'
+            '"concerns":[{"cobol_lines":[],"python_lines":[],"detail":"","suggestion":null}]}'
         )
         body["messages"] = [{"role": "user", "content": prompt}]
         body["response_format"] = {"type": "json_object"}

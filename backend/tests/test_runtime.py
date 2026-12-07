@@ -7,9 +7,15 @@ import pytest
 
 from legacylift.cobol.converter import translate_program
 from legacylift.cobol.runtime import (
+    CobolFile,
+    FieldSpec,
     cobol_number,
     cobol_text,
+    display_group,
     display_number,
+    format_edited_number,
+    load_callee,
+    unpack_record,
 )
 
 from helpers import run_python
@@ -120,3 +126,124 @@ def test_bankmain_heading_and_fee_fields_use_cobol_padding():
     name = cobol_text("ALICE JOHNSON", 20)
     assert len(name) == 20
     assert name.startswith("ALICE JOHNSON")
+
+
+@pytest.mark.parametrize(
+    ("value", "picture", "expected"),
+    [
+        (12500.5, "Z,ZZZ,ZZ9.99", "   12,500.50"),
+        (-65, "-,---,--9.99", "      -65.00"),
+        (26.71, "----,--9.99", "      26.71"),
+        (0, "----,--9.99", "       0.00"),
+        (24304.54, "-,---,---,--9.99", "       24,304.54"),
+        (4, "ZZ9", "  4"),
+        (42.5, "**,**9.99", "****42.50"),
+        (5, "$$9.99", " $5.00"),
+    ],
+)
+def test_format_edited_number_matches_cobol(value, picture, expected):
+    assert format_edited_number(value, picture) == expected
+
+
+def test_cobol_file_reads_lines_in_order_then_reports_end(tmp_path: Path):
+    path = tmp_path / "accounts.dat"
+    path.write_text("100001ALICE\n100002BOB\n", encoding="utf-8")
+    accounts = CobolFile(path)
+    accounts.open_input()
+    assert accounts.read_next() == "100001ALICE"
+    assert accounts.read_next() == "100002BOB"
+    assert accounts.read_next() is None  # AT END
+    accounts.close()
+    assert accounts.read_next() is None
+
+
+def test_cobol_file_reopen_starts_again_and_missing_file_is_empty(tmp_path: Path):
+    path = tmp_path / "transactions.dat"
+    path.write_text("A\nB\n", encoding="utf-8")
+    txns = CobolFile(path)
+    txns.open_input()
+    assert txns.read_next() == "A"
+    txns.open_input()
+    assert txns.read_next() == "A"
+
+    missing = CobolFile(tmp_path / "missing.dat")
+    missing.open_input()
+    assert missing.read_next() is None
+
+
+def test_unpack_record_slices_an_accounts_line_into_typed_fields():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec("name", "text", 5),
+        FieldSpec(None, "text", 1),
+        FieldSpec("bal", "number", 10, integers=7, decimals=2, signed=True, sign_separate=True),
+        FieldSpec("rate", "number", 5, integers=1, decimals=4),
+    )
+    assert unpack_record("100001ALICE +00125005000250", specs) == {
+        "id": "100001",
+        "name": "ALICE",
+        "bal": Decimal("12500.50"),
+        "rate": Decimal("0.0250"),
+    }
+
+
+def test_unpack_record_pads_a_short_line_with_blanks_and_zeros():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec("amt", "number", 9, integers=7, decimals=2),
+    )
+    assert unpack_record("1002", specs) == {"id": "1002  ", "amt": Decimal("0.00")}
+
+
+def test_unpack_record_and_display_group_preserve_layout():
+    specs = (
+        FieldSpec("id", "text", 6),
+        FieldSpec(None, "text", 1, default=" "),
+        FieldSpec(
+            "bal", "edited", 12, integers=7, decimals=2, signed=True, edit_picture="-,---,--9.99"
+        ),
+    )
+    unpacked = unpack_record(
+        "100001+001250050",
+        (
+            FieldSpec("id", "text", 6),
+            FieldSpec("bal", "number", 10, integers=7, decimals=2, signed=True, sign_separate=True),
+        ),
+    )
+    assert unpacked == {"id": "100001", "bal": Decimal("12500.50")}
+    assert (
+        display_group({"id": unpacked["id"], "bal": unpacked["bal"]}, specs)
+        == "100001    12,500.50"
+    )
+
+
+def test_display_group_fills_filler_and_missing_fields():
+    specs = (
+        FieldSpec(None, "text", 3, default="ID:"),
+        FieldSpec("id", "text", 6),
+        FieldSpec("count", "number", 3, integers=3),
+        FieldSpec("amt", "number", 6, integers=3, decimals=2, signed=True),
+    )
+    assert display_group({"id": "42", "amt": Decimal("-1.5")}, specs) == "ID:42    000-001.50"
+
+
+def _stub(*args):
+    return "stub"
+
+
+def test_load_callee_finds_the_converted_program_next_to_the_caller(tmp_path: Path):
+    (tmp_path / "TXNPOST.py").write_text("def txnpost(*args):\n    return 'posted'\n")
+    caller = tmp_path / "BANKMAIN.py"
+    callee = load_callee("TXNPOST", _stub, caller_file=caller)
+    assert callee() == "posted"
+
+
+def test_load_callee_falls_back_to_the_stub_when_no_program_matches(tmp_path: Path):
+    assert load_callee("INTCALC", _stub, caller_file=tmp_path / "BANKMAIN.py") is _stub
+
+
+def test_load_callee_keeps_a_function_that_is_already_loaded(tmp_path: Path):
+    def loaded(*args):
+        return "already"
+
+    assert load_callee("TXNPOST", _stub, caller_file=tmp_path / "x.py", current=loaded) is loaded

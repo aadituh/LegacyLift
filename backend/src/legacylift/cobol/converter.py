@@ -50,7 +50,12 @@ import traceback
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from legacylift.cobol.runtime import analyze_numeric_picture, analyze_text_length
+from legacylift.cobol.runtime import (
+    analyze_edited_picture,
+    analyze_numeric_picture,
+    analyze_text_length,
+    edited_picture_width,
+)
 from legacylift.errors import ConversionError
 from legacylift.models import PythonDraft
 
@@ -60,11 +65,24 @@ PROCEDURE_DIVISION = re.compile(
     re.IGNORECASE,
 )
 COPY_STMT = re.compile(r"^COPY\s+([A-Z][A-Z0-9-]*)\s*$", re.IGNORECASE)
+SELECT_STMT = re.compile(
+    r"^SELECT\s+([A-Z][A-Z0-9-]*)\s+ASSIGN\s+(?:TO\s+)?(.+?)"
+    r"(?:\s+ORGANIZATION\s+(?:IS\s+)?(?:LINE\s+)?SEQUENTIAL)?$",
+    re.IGNORECASE,
+)
+FD_STMT = re.compile(r"^FD\s+([A-Z][A-Z0-9-]*)$", re.IGNORECASE)
+OPEN_INPUT_STMT = re.compile(r"^OPEN\s+INPUT\s+(.+)$", re.IGNORECASE)
+CLOSE_STMT = re.compile(r"^CLOSE\s+(.+)$", re.IGNORECASE)
+READ_HEAD = re.compile(
+    r"^READ\s+([A-Z][A-Z0-9-]*)(?:\s+(?:NEXT\s+)?RECORD)?"
+    r"(?:\s+INTO\s+([A-Z][A-Z0-9-]*(?:\s*\(\s*[A-Z0-9+-]+\s*\))?))?$",
+    re.IGNORECASE,
+)
 
 # Elementary: level, name, PIC, optional VALUE. Trailing SIGN … is ignored.
 FIELD_ENTRY = re.compile(
     r"^(0[1-9]|[1-4]\d|77)\s+([A-Z][A-Z0-9-]*)\s+"
-    r"PIC(?:TURE)?\s+(S?9+(?:\(\d+\))?(?:V9+(?:\(\d+\))?)?|X+(?:\(\d+\))?)"
+    r"PIC(?:TURE)?(?:\s+IS)?\s+(\S+)"
     r"(?:\s+VALUE(?:\s+IS)?\s+(.+?))?"
     r"(?:\s+SIGN\b.*)?$",
     re.IGNORECASE,
@@ -147,7 +165,20 @@ ASSIGNMENT_OPERATORS = {
     ("ADD", "TO"): "+=",
     ("SUBTRACT", "FROM"): "-=",
 }
-RESERVED_NAMES = set(keyword.kwlist) | set(dir(builtins)) | {"main"}
+RESERVED_NAMES = (
+    set(keyword.kwlist)
+    | set(dir(builtins))
+    | {
+        "main",
+        "Decimal",
+        "CobolFile",
+        "FieldSpec",
+        "display_group",
+        "format_edited_number",
+        "unpack_record",
+        "load_callee",
+    }
+)
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
 NOT_PARAGRAPH_NAMES = frozenset(
@@ -199,7 +230,8 @@ class Value(NamedTuple):
         integers: ``9`` digits left of ``V`` (0 for text).
         decimals: ``9`` digits right of ``V``.
         signed: ``True`` for ``S9…`` pictures.
-        length: ``PIC X(n)`` length (0 for numbers).
+        length: ``PIC X(n)`` or edited display width (0 for plain numbers).
+        edit_picture: COBOL edited ``PIC`` mask when the field is edited numeric.
     """
 
     code: str
@@ -209,6 +241,7 @@ class Value(NamedTuple):
     decimals: int = 0
     signed: bool = False
     length: int = 0
+    edit_picture: str = ""
 
 
 class VerificationResult(NamedTuple):
@@ -237,7 +270,7 @@ class ConditionInfo:
 
 @dataclass
 class OccursChild:
-    """One elementary field inside an OCCURS record dict."""
+    """One elementary field (or ``FILLER`` slot) inside a group or OCCURS record."""
 
     key: str
     is_number: bool
@@ -247,6 +280,53 @@ class OccursChild:
     decimals: int = 0
     signed: bool = False
     length: int = 0
+    edit_picture: str = ""
+    sign_separate: bool = False
+    is_filler: bool = False
+    raw_default_code: str = "''"
+
+
+@dataclass(frozen=True)
+class _ChildMeta:
+    """Metadata for a child field nested under an ``OCCURS`` table or flat group."""
+
+    container_code: str
+    key: str
+    is_number: bool
+    is_float: bool
+    integers: int = 0
+    decimals: int = 0
+    signed: bool = False
+    length: int = 0
+    edit_picture: str = ""
+
+    def to_value(self, code: str) -> Value:
+        """Build a ``Value`` wrapping ``code`` with this child's type metadata."""
+        return Value(
+            code,
+            self.is_number,
+            self.is_float,
+            integers=self.integers,
+            decimals=self.decimals,
+            signed=self.signed,
+            length=self.length,
+            edit_picture=self.edit_picture,
+        )
+
+
+@dataclass
+class FileInfo:
+    """Sequential file declared in ``FILE-CONTROL`` and ``FILE SECTION``.
+
+    Attributes:
+        py_name: Python variable holding the ``CobolFile``.
+        path_code: Python expression for the file name from ``ASSIGN TO``.
+        record_name: COBOL name of the ``FD`` record, once one is declared.
+    """
+
+    py_name: str
+    path_code: str
+    record_name: str | None = None
 
 
 @dataclass
@@ -256,8 +336,10 @@ class FieldModel:
     Attributes:
         fields: COBOL name → access ``Value`` (scalars, groups, or whole tables).
         conditions: Level-88 name → parent comparison info.
-        occurs_children: Elementary name under OCCURS → (table_code, dict_key, types).
-        group_children: Elementary name under a non-OCCURS group → (group_code, key, types).
+        occurs_children: Elementary name under OCCURS → child metadata.
+        group_children: Elementary name under a non-OCCURS group → child metadata.
+        files: Sequential ``SELECT`` files keyed by uppercase COBOL file name.
+        record_specs: Record/group name → Python tuple variable name of ``FieldSpec``s.
         init_lines: Python assignments for WORKING-STORAGE.
         linkage_params: Ordered LINKAGE / USING parameter COBOL names.
         scalar_vars: Python names that need ``nonlocal`` in nested paragraphs.
@@ -269,12 +351,10 @@ class FieldModel:
 
     fields: dict[str, Value] = field(default_factory=dict)
     conditions: dict[str, ConditionInfo] = field(default_factory=dict)
-    occurs_children: dict[str, tuple[str, str, bool, bool, int, int, bool, int]] = field(
-        default_factory=dict
-    )
-    group_children: dict[str, tuple[str, str, bool, bool, int, int, bool, int]] = field(
-        default_factory=dict
-    )
+    occurs_children: dict[str, _ChildMeta] = field(default_factory=dict)
+    group_children: dict[str, _ChildMeta] = field(default_factory=dict)
+    files: dict[str, FileInfo] = field(default_factory=dict)
+    record_specs: dict[str, str] = field(default_factory=dict)
     init_lines: list[str] = field(default_factory=list)
     linkage_params: list[str] = field(default_factory=list)
     scalar_vars: list[str] = field(default_factory=list)
@@ -341,18 +421,25 @@ def picture_is_float(picture: str) -> bool:
     return "V" in picture.upper()
 
 
-def _pic_meta(picture: str) -> tuple[bool, bool, int, int, bool, int]:
-    """Return (is_number, is_float, integers, decimals, signed, length)."""
+def _pic_meta(picture: str) -> tuple[bool, bool, int, int, bool, int, str] | None:
+    """Return ``(is_number, is_float, integers, decimals, signed, length, edit_picture)``.
+
+    ``None`` when the picture is neither plain numeric, text, nor a supported
+    edited numeric mask.
+    """
     text_len = analyze_text_length(picture)
     numeric = analyze_numeric_picture(picture)
     is_float = picture_is_float(picture)
     if numeric is not None:
-        return True, is_float, numeric.integers, numeric.decimals, numeric.signed, 0
+        return True, is_float, numeric.integers, numeric.decimals, numeric.signed, 0, ""
     if text_len is not None:
-        return False, False, 0, 0, False, text_len
-    # Fallback for unexpected PIC shapes that still matched FIELD_ENTRY.
-    is_number = picture.upper().lstrip("S")[0] == "9"
-    return is_number, is_float, 0, 0, False, 0
+        return False, False, 0, 0, False, text_len, ""
+    edited = analyze_edited_picture(picture)
+    if edited is not None:
+        integers, decimals, signed = edited
+        width = edited_picture_width(picture)
+        return True, decimals > 0, integers, decimals, signed, width, picture.strip()
+    return None
 
 
 def _value_for_field(
@@ -364,6 +451,7 @@ def _value_for_field(
     decimals: int = 0,
     signed: bool = False,
     length: int = 0,
+    edit_picture: str = "",
 ) -> Value:
     return Value(
         code,
@@ -373,6 +461,7 @@ def _value_for_field(
         decimals=decimals,
         signed=signed,
         length=length,
+        edit_picture=edit_picture,
     )
 
 
@@ -392,6 +481,8 @@ def _store_text(expr: str, target: Value) -> str:
 
 def _display_expr(value: Value) -> str:
     """Python expression that prints a field with COBOL DISPLAY formatting."""
+    if value.edit_picture:
+        return f"format_edited_number({value.code}, {value.edit_picture!r})"
     if value.is_number:
         return (
             f"display_number({value.code}, integers={value.integers}, "
@@ -453,7 +544,7 @@ def translate_value(text: str, model: FieldModel) -> Value | None:
         quote = text[0]
         return Value(repr(text[1:-1].replace(quote * 2, quote)), is_number=False)
     if DECIMAL_NUMBER.fullmatch(text):
-        return Value(str(float(text)), is_number=True, is_float=True)
+        return Value(f"Decimal({text.lstrip('+')!r})", is_number=True, is_float=True)
     if WHOLE_NUMBER.fullmatch(text):
         return Value(str(int(text)), is_number=True)
     if upper in {"ZERO", "ZEROS", "ZEROES"}:
@@ -480,18 +571,8 @@ def resolve_name(text: str, model: FieldModel) -> Value | None:
     if upper in model.fields:
         return model.fields[upper]
     if upper in model.group_children:
-        group_code, key, is_number, is_float, integers, decimals, signed, length = (
-            model.group_children[upper]
-        )
-        return _value_for_field(
-            f'{group_code}["{key}"]',
-            is_number=is_number,
-            is_float=is_float,
-            integers=integers,
-            decimals=decimals,
-            signed=signed,
-            length=length,
-        )
+        meta = model.group_children[upper]
+        return meta.to_value(f'{meta.container_code}["{meta.key}"]')
     if upper in model.occurs_children:
         # Unsubscripted OCCURS child is ambiguous; leave unsupported.
         return None
@@ -516,18 +597,8 @@ def resolve_subscript(name: str, index_text: str, model: FieldModel) -> Value | 
     occurs_tables = {n for n, _ in _occurs_table_names(model)}
 
     if upper in model.occurs_children:
-        table_code, key, is_number, is_float, integers, decimals, signed, length = (
-            model.occurs_children[upper]
-        )
-        return _value_for_field(
-            f'{table_code}[{index_expr}]["{key}"]',
-            is_number=is_number,
-            is_float=is_float,
-            integers=integers,
-            decimals=decimals,
-            signed=signed,
-            length=length,
-        )
+        meta = model.occurs_children[upper]
+        return meta.to_value(f'{meta.container_code}[{index_expr}]["{meta.key}"]')
 
     if upper in model.fields:
         table = model.fields[upper]
@@ -543,12 +614,12 @@ def _occurs_table_names(model: FieldModel) -> list[tuple[str, str]]:
     """COBOL names that are OCCURS tables (list variables)."""
     names: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for table_code, _key, *_rest in model.occurs_children.values():
-        if table_code not in seen:
-            seen.add(table_code)
+    for meta in model.occurs_children.values():
+        if meta.container_code not in seen:
+            seen.add(meta.container_code)
             for cobol, value in model.fields.items():
-                if value.code == table_code:
-                    names.append((cobol, table_code))
+                if value.code == meta.container_code:
+                    names.append((cobol, meta.container_code))
                     break
     return names
 
@@ -622,10 +693,17 @@ def join_continued_lines(numbered: list[tuple[int, str]]) -> list[tuple[int, str
             result[-1] = (prev_num, f"PROGRAM-ID. {line}")
             continue
 
+        # FILE-CONTROL SELECT continuation (ASSIGN / ORGANIZATION).
+        upper_line = line.upper()
+        if prev.upper().startswith("SELECT ") and upper_line.startswith(
+            ("ASSIGN ", "ORGANIZATION ", "ACCESS ", "FILE ")
+        ):
+            result[-1] = (prev_num, f"{prev} {line}")
+            continue
+
         # Storage: PIC line continued with SIGN … or other clauses (no level).
         prev_is_field = bool(_LEVEL_START.match(prev))
         cur_is_level = bool(_LEVEL_START.match(line))
-        upper_line = line.upper()
         section_header = any(
             upper_line.startswith(s)
             for s in (
@@ -634,6 +712,9 @@ def join_continued_lines(numbered: list[tuple[int, str]]) -> list[tuple[int, str
                 "FILE",
                 "PROCEDURE",
                 "LOCAL-STORAGE",
+                "ENVIRONMENT",
+                "INPUT-OUTPUT",
+                "DATA",
             )
         )
         clause_continue = upper_line.startswith(
@@ -749,9 +830,41 @@ def _initial_from_text(
 
 
 def _record_default_dict(children: list[OccursChild]) -> str:
-    """Python dict literal for one OCCURS record."""
+    """Python dict literal for one OCCURS or flat group record."""
     parts = [f'"{c.key}": {c.default_code}' for c in children]
     return "{" + ", ".join(parts) + "}"
+
+
+def _record_spec_code(children: list[OccursChild]) -> str:
+    """Python ``FieldSpec`` tuple expression describing one record's fixed layout."""
+    specs: list[str] = []
+    for c in children:
+        if c.edit_picture:
+            kind = "edited"
+            width = c.length
+        elif c.is_number:
+            kind = "number"
+            width = c.integers + c.decimals + (1 if c.sign_separate else 0)
+        else:
+            kind = "text"
+            width = c.length
+        name_expr = "None" if c.is_filler else repr(c.key)
+        args = [name_expr, repr(kind), str(width)]
+        if c.integers:
+            args.append(f"integers={c.integers}")
+        if c.decimals:
+            args.append(f"decimals={c.decimals}")
+        if c.signed:
+            args.append("signed=True")
+        if c.sign_separate:
+            args.append("sign_separate=True")
+        if c.edit_picture:
+            args.append(f"edit_picture={c.edit_picture!r}")
+        if c.is_filler:
+            args.append(f"default={c.raw_default_code}")
+        specs.append(f"FieldSpec({', '.join(args)})")
+    trailing = "," if len(specs) == 1 else ""
+    return f"({', '.join(specs)}{trailing})"
 
 
 @dataclass
@@ -761,7 +874,8 @@ class _PendingGroup:
     py_name: str
     occurs: int | None
     children: list[OccursChild] = field(default_factory=list)
-    section: str = "storage"  # storage | linkage
+    layout_children: list[OccursChild] = field(default_factory=list)
+    section: str = "storage"  # storage | linkage | file_section
 
 
 def build_field_model(
@@ -769,7 +883,7 @@ def build_field_model(
     *,
     accept_linkage: bool = False,
 ) -> tuple[FieldModel, list[str]]:
-    """Parse WORKING-STORAGE and LINKAGE into a ``FieldModel``.
+    """Parse FILE-CONTROL, FILE SECTION, WORKING-STORAGE, and LINKAGE.
 
     Args:
         numbered: Cleaned source lines with original numbers.
@@ -781,6 +895,7 @@ def build_field_model(
     """
     model = FieldModel()
     section = ""
+    current_fd: str | None = None
     stack: list[_PendingGroup] = []
     last_elementary_parent: tuple[str, str] | None = None  # (cobol, code) for 88
     linkage_order: list[str] = []
@@ -794,6 +909,19 @@ def build_field_model(
 
     for number, line in numbered:
         upper = line.upper()
+        if upper in {"ENVIRONMENT DIVISION", "CONFIGURATION SECTION", "DATA DIVISION"}:
+            close_groups_deeper_or_equal(0)
+            section = ""
+            continue
+        if upper in {"INPUT-OUTPUT SECTION", "FILE-CONTROL"}:
+            close_groups_deeper_or_equal(0)
+            section = "file_control"
+            continue
+        if upper == "FILE SECTION":
+            close_groups_deeper_or_equal(0)
+            section = "file_section"
+            current_fd = None
+            continue
         if upper == "WORKING-STORAGE SECTION":
             close_groups_deeper_or_equal(0)
             section = "storage"
@@ -807,14 +935,20 @@ def build_field_model(
                 model.notes.append(f"Line {number}: {line}")
                 model.init_lines.append(f"# TODO: COBOL line {number}: {line}")
             continue
-        if upper.endswith(" SECTION") and section in {"storage", "linkage"}:
+        if upper.endswith(" SECTION") and section in {"storage", "linkage", "file_section"}:
             close_groups_deeper_or_equal(0)
             section = "other"
             continue
         if upper.startswith("PROCEDURE DIVISION"):
             close_groups_deeper_or_equal(0)
             break
-        if not line or section not in {"storage", "linkage", "other"}:
+        if not line or section not in {
+            "storage",
+            "linkage",
+            "other",
+            "file_control",
+            "file_section",
+        }:
             continue
         if section == "other":
             todo = f"# TODO: COBOL line {number}: {line}"
@@ -823,12 +957,45 @@ def build_field_model(
             model.init_lines.append(todo)
             continue
 
+        if section == "file_control":
+            sel = SELECT_STMT.fullmatch(line)
+            if sel:
+                file_cobol = sel.group(1).upper()
+                path_val = translate_value(sel.group(2).strip(), model)
+                if path_val is not None and not path_val.is_number:
+                    py_file = variable_name(file_cobol)
+                    model.files[file_cobol] = FileInfo(py_name=py_file, path_code=path_val.code)
+                    model.init_lines.append(f"{py_file} = CobolFile({path_val.code})")
+                    continue
+            todo = f"# TODO: COBOL line {number}: {line}"
+            model.notes.append(f"Line {number}: {line}")
+            model.todos.append(todo)
+            model.init_lines.append(todo)
+            continue
+
+        emit_storage = section in {"storage", "file_section"}
+
+        if section == "file_section":
+            fd_match = FD_STMT.fullmatch(line)
+            if fd_match:
+                close_groups_deeper_or_equal(0)
+                fd_name = fd_match.group(1).upper()
+                if fd_name in model.files:
+                    current_fd = fd_name
+                else:
+                    todo = f"# TODO: COBOL line {number}: {line}"
+                    model.notes.append(f"Line {number}: {line}")
+                    model.todos.append(todo)
+                    model.init_lines.append(todo)
+                    current_fd = None
+                continue
+
         # COPY left unresolved.
         if COPY_STMT.fullmatch(line):
             todo = f"# TODO: COBOL line {number}: {line}"
             model.notes.append(f"Line {number}: {line}")
             model.todos.append(todo)
-            if section == "storage":
+            if emit_storage:
                 model.init_lines.append(todo)
             continue
 
@@ -840,7 +1007,7 @@ def build_field_model(
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
                 model.todos.append(todo)
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             _parent_cobol, parent_code = last_elementary_parent
@@ -854,7 +1021,14 @@ def build_field_model(
                 continue
             level = int(level_s)
             close_groups_deeper_or_equal(level)
-            is_number, is_float, integers, decimals, signed, length = _pic_meta(picture)
+            meta = _pic_meta(picture)
+            if meta is None:
+                todo = f"# TODO: COBOL line {number}: {line}"
+                model.notes.append(f"Line {number}: {line}")
+                if emit_storage:
+                    model.init_lines.append(todo)
+                continue
+            is_number, is_float, integers, decimals, signed, length, edit_picture = meta
             initial = _initial_from_text(
                 initial_text,
                 is_number,
@@ -868,7 +1042,7 @@ def build_field_model(
             if initial is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
             py = variable_name(cobol_name)
@@ -881,7 +1055,7 @@ def build_field_model(
                 signed=signed,
                 length=length,
             )
-            if section == "storage":
+            if emit_storage:
                 model.init_lines.append(f"{py} = [{default} for _ in range({n})]")
                 model.scalar_vars.append(py)
             model.table_names.add(cobol_name.upper())
@@ -893,6 +1067,7 @@ def build_field_model(
                 decimals=decimals,
                 signed=signed,
                 length=length,
+                edit_picture=edit_picture,
             )
             last_elementary_parent = (cobol_name.upper(), f"{py}[0]")
             continue
@@ -900,11 +1075,17 @@ def build_field_model(
         elem = FIELD_ENTRY.fullmatch(line)
         if elem:
             level_s, cobol_name, picture, initial_text = elem.groups()
-            if cobol_name.upper() == "FILLER":
-                continue
             level = int(level_s)
             close_groups_deeper_or_equal(level)
-            is_number, is_float, integers, decimals, signed, length = _pic_meta(picture)
+            meta = _pic_meta(picture)
+            if meta is None:
+                todo = f"# TODO: COBOL line {number}: {line}"
+                model.notes.append(f"Line {number}: {line}")
+                if emit_storage:
+                    model.init_lines.append(todo)
+                continue
+            is_number, is_float, integers, decimals, signed, length, edit_picture = meta
+            sign_separate = bool(re.search(r"\bSIGN\b.*\bSEPARATE\b", line, re.IGNORECASE))
             initial = _initial_from_text(
                 initial_text,
                 is_number,
@@ -918,11 +1099,12 @@ def build_field_model(
             if initial is None:
                 todo = f"# TODO: COBOL line {number}: {line}"
                 model.notes.append(f"Line {number}: {line}")
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(todo)
                 continue
 
-            key = variable_name(cobol_name)
+            is_filler = cobol_name.upper() == "FILLER"
+            key = "" if is_filler else variable_name(cobol_name)
             default = _default_expr(
                 initial.code,
                 is_number=is_number,
@@ -940,20 +1122,31 @@ def build_field_model(
                 decimals=decimals,
                 signed=signed,
                 length=length,
+                edit_picture=edit_picture,
+                sign_separate=sign_separate,
+                is_filler=is_filler,
+                raw_default_code=initial.code,
             )
+            if is_filler:
+                if stack:
+                    stack[-1].layout_children.append(child)
+                continue
+
             # Nested under an OCCURS or group?
             if stack and stack[-1].occurs is not None:
                 stack[-1].children.append(child)
+                stack[-1].layout_children.append(child)
                 table_py = stack[-1].py_name
-                model.occurs_children[cobol_name.upper()] = (
+                model.occurs_children[cobol_name.upper()] = _ChildMeta(
                     table_py,
                     key,
                     is_number,
                     is_float,
-                    integers,
-                    decimals,
-                    signed,
-                    length,
+                    integers=integers,
+                    decimals=decimals,
+                    signed=signed,
+                    length=length,
+                    edit_picture=edit_picture,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -962,16 +1155,18 @@ def build_field_model(
             elif stack:
                 # Non-OCCURS group child.
                 stack[-1].children.append(child)
+                stack[-1].layout_children.append(child)
                 group_py = stack[-1].py_name
-                model.group_children[cobol_name.upper()] = (
+                model.group_children[cobol_name.upper()] = _ChildMeta(
                     group_py,
                     key,
                     is_number,
                     is_float,
-                    integers,
-                    decimals,
-                    signed,
-                    length,
+                    integers=integers,
+                    decimals=decimals,
+                    signed=signed,
+                    length=length,
+                    edit_picture=edit_picture,
                 )
                 last_elementary_parent = (
                     cobol_name.upper(),
@@ -987,10 +1182,17 @@ def build_field_model(
                     decimals=decimals,
                     signed=signed,
                     length=length,
+                    edit_picture=edit_picture,
                 )
-                if section == "storage":
+                if emit_storage:
                     model.init_lines.append(_assign_to_target(initial.code, field_val))
                     model.scalar_vars.append(key)
+                    if (
+                        section == "file_section"
+                        and current_fd in model.files
+                        and model.files[current_fd].record_name is None
+                    ):
+                        model.files[current_fd].record_name = cobol_name.upper()
                 elif section == "linkage":
                     linkage_order.append(cobol_name.upper())
                 model.fields[cobol_name.upper()] = field_val
@@ -1028,7 +1230,7 @@ def build_field_model(
 
         todo = f"# TODO: COBOL line {number}: {line}"
         model.notes.append(f"Line {number}: {line}")
-        if section == "storage":
+        if emit_storage:
             model.init_lines.append(todo)
         # linkage unsupported lines noted but not emitted as locals
 
@@ -1045,23 +1247,34 @@ def _emit_group(
     """Emit init / register a finished group or OCCURS table."""
     name = pending.cobol_name
     py = pending.py_name
+    emit_storage = pending.section in {"storage", "file_section"}
     model.record_names.add(name)
     if pending.occurs is not None:
         record = _record_default_dict(pending.children)
-        if pending.section == "storage":
+        if emit_storage:
             model.init_lines.append(f"{py} = [{record} for _ in range({pending.occurs})]")
             model.scalar_vars.append(py)
+            if pending.layout_children:
+                spec_var = f"_spec_{py}"
+                model.init_lines.append(
+                    f"{spec_var} = {_record_spec_code(pending.layout_children)}"
+                )
+                model.record_specs[name] = spec_var
         model.fields[name] = Value(py, False)
         return
 
-    if not pending.children:
+    if not pending.children and not pending.layout_children:
         # Empty group header (e.g. wrapper around OCCURS child already emitted).
         return
 
     record = _record_default_dict(pending.children)
-    if pending.section == "storage":
+    if emit_storage:
         model.init_lines.append(f"{py} = {record}")
         model.scalar_vars.append(py)
+        if pending.layout_children:
+            spec_var = f"_spec_{py}"
+            model.init_lines.append(f"{spec_var} = {_record_spec_code(pending.layout_children)}")
+            model.record_specs[name] = spec_var
     elif pending.section == "linkage":
         linkage_order.append(name)
     model.fields[name] = Value(py, False)
@@ -1095,31 +1308,87 @@ def translate_condition(text: str, model: FieldModel) -> str | None:
     if not tokens or token_re.sub("", text).strip():
         return None
 
+    negated_ops = {"=": "!=", "==": "!=", "<>": "==", ">": "<=", "<": ">=", ">=": "<", "<=": ">"}
+    compare_ops = {"=", "==", "<>", "!=", ">", "<", ">=", "<="}
     parts: list[str] = []
-    for token in tokens:
+    last_lhs: str | None = None
+    last_op: str | None = None
+    after_logic = False
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
         tu = token.upper()
-        if tu == "AND":
-            parts.append("and")
-        elif tu == "OR":
-            parts.append("or")
-        elif tu == "NOT":
+        next_tu = tokens[i + 1].upper() if i + 1 < len(tokens) else ""
+        if tu == "NOT" and next_tu in negated_ops:
+            op = negated_ops[next_tu]
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
+            parts.append(op)
+            last_op = op
+            after_logic = False
+            i += 2
+            continue
+        if tu in {"AND", "OR"}:
+            parts.append(tu.lower())
+            after_logic = True
+            i += 1
+            continue
+        if tu == "NOT":
             parts.append("not")
-        elif tu in {"=", "=="}:
+            after_logic = False
+            i += 1
+            continue
+        if tu in {"=", "=="}:
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
             parts.append("==")
-        elif tu == "<>":
+            last_op = "=="
+            after_logic = False
+            i += 1
+            continue
+        if tu == "<>":
+            if after_logic and last_lhs is not None:
+                parts.append(last_lhs)
             parts.append("!=")
-        elif tu in {">", "<", ">=", "<=", "(", ")"}:
-            parts.append(tu)
-        else:
-            value = translate_value(token, model)
-            if value is None:
-                return None
-            # Level-88 resolve_name returns a comparison already parenthesized;
-            # bare condition names are handled above. Field refs use .code.
-            if token.upper() in model.conditions:
-                parts.append(value.code)
+            last_op = "!="
+            after_logic = False
+            i += 1
+            continue
+        if tu in {">", "<", ">=", "<=", "(", ")"}:
+            if tu != "(" and tu != ")" and after_logic and last_lhs is not None:
+                parts.append(last_lhs)
+            if tu not in {"(", ")"}:
+                last_op = tu
             else:
-                parts.append(value.code)
+                last_lhs = None
+                last_op = None
+            parts.append(tu)
+            after_logic = False
+            i += 1
+            continue
+
+        value = translate_value(token, model)
+        if value is None:
+            return None
+        if (
+            after_logic
+            and last_lhs is not None
+            and last_op is not None
+            and tu not in model.conditions
+            and next_tu not in compare_ops
+            and not (
+                next_tu == "NOT" and i + 2 < len(tokens) and tokens[i + 2].upper() in negated_ops
+            )
+        ):
+            parts.append(f"{last_lhs} {last_op} {value.code}")
+        else:
+            parts.append(value.code)
+            if next_tu in compare_ops or (
+                next_tu == "NOT" and i + 2 < len(tokens) and tokens[i + 2].upper() in negated_ops
+            ):
+                last_lhs = value.code
+        after_logic = False
+        i += 1
     return " ".join(parts)
 
 
@@ -1198,9 +1467,9 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
 
     Returns:
         A ``print(...)`` call, or ``None`` when an item can't be printed
-        exactly. A group or a whole table is ``None``: COBOL prints its
-        bytes in storage order, and the Python dict or list doesn't keep
-        that layout.
+        exactly. A flat group or one subscripted ``OCCURS`` row prints through
+        ``display_group`` so the COBOL byte layout and ``FILLER`` padding match;
+        a whole unsubscripted table is ``None`` and becomes a review note.
 
     Example:
         >>> translate_display('"HI"', FieldModel())
@@ -1210,10 +1479,12 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
     items = DISPLAY_ITEM.findall(items_text)
     if not items or DISPLAY_ITEM.sub("", items_text).strip():
         return None
+    occurs_tables = {n for n, _ in _occurs_table_names(model)}
     codes = []
     for item in items:
-        base = item.split("(", 1)[0].strip().upper()
-        if base in model.record_names or item.strip().upper() in model.table_names:
+        stripped = item.strip()
+        base = stripped.split("(", 1)[0].strip().upper()
+        if stripped.upper() in model.table_names or (base in occurs_tables and "(" not in stripped):
             return None
         value = translate_value(item, model)
         if value is None:
@@ -1221,6 +1492,12 @@ def translate_display(items_text: str, model: FieldModel) -> str | None:
         # Don't print boolean condition expressions as fields.
         if item.upper() in model.conditions:
             return None
+        if base in model.record_names:
+            spec_var = model.record_specs.get(base)
+            if spec_var is None:
+                return None
+            codes.append(f"display_group({value.code}, {spec_var})")
+            continue
         codes.append(_display_expr(value))
     return f"print({', '.join(codes)}, sep='')"
 
@@ -1259,7 +1536,21 @@ def translate_assignment(line: str, model: FieldModel) -> str | None:
     if operator is None or target is None:
         return None
     value = translate_value(value_text, model)
-    if value is None or not _types_compatible(value, target):
+    if value is None:
+        return None
+
+    target_base = target_name.split("(", 1)[0].strip().upper()
+    occurs_tables = {n for n, _ in _occurs_table_names(model)}
+    is_record = target_base in model.record_names and (
+        target_base not in occurs_tables or "(" in target_name
+    )
+    if is_record:
+        spec_var = model.record_specs.get(target_base)
+        if operator != "=" or spec_var is None or value.is_number:
+            return None
+        return f"{target.code} = unpack_record({value.code}, {spec_var})"
+
+    if not _types_compatible(value, target):
         return None
     if operator != "=" and not target.is_number:
         return None
@@ -1286,19 +1577,9 @@ def translate_set(line: str, model: FieldModel) -> str | None:
             parent_val = field_val
             break
     if parent_val is None:
-        for group_code, key, is_number, is_float, integers, decimals, signed, length in (
-            *model.group_children.values(),
-        ):
-            if f'{group_code}["{key}"]' == cond.parent_code:
-                parent_val = _value_for_field(
-                    cond.parent_code,
-                    is_number=is_number,
-                    is_float=is_float,
-                    integers=integers,
-                    decimals=decimals,
-                    signed=signed,
-                    length=length,
-                )
+        for meta in model.group_children.values():
+            if f'{meta.container_code}["{meta.key}"]' == cond.parent_code:
+                parent_val = meta.to_value(cond.parent_code)
                 break
     if parent_val is not None and (parent_val.is_number or parent_val.length):
         return _assign_to_target(cond.value.code, parent_val)
@@ -1360,7 +1641,8 @@ def translate_call(
                     # Groups are in fields with is_number False; elementary text too.
                     # Distinguish: group names are keys that own group_children values.
                     is_group = any(
-                        g == field_val.code for g, _k, *_r in model.group_children.values()
+                        meta.container_code == field_val.code
+                        for meta in model.group_children.values()
                     )
                     if not is_group:
                         last_scalar = value.code
@@ -1376,6 +1658,29 @@ def translate_call(
     if last_scalar is not None:
         return f"{last_scalar} = {call}"
     return call
+
+
+def _translate_open_close(line: str, model: FieldModel) -> str | None:
+    """Translate ``OPEN INPUT file...`` or ``CLOSE file...``."""
+    open_match = OPEN_INPUT_STMT.fullmatch(line.strip())
+    if open_match:
+        method = "open_input"
+        names = open_match.group(1).split()
+    else:
+        close_match = CLOSE_STMT.fullmatch(line.strip())
+        if close_match is None:
+            return None
+        method = "close"
+        names = close_match.group(1).split()
+    if not names:
+        return None
+    calls: list[str] = []
+    for name in names:
+        file_info = model.files.get(name.upper())
+        if file_info is None:
+            return None
+        calls.append(f"{file_info.py_name}.{method}()")
+    return "; ".join(calls)
 
 
 def translate_simple_statement(
@@ -1396,6 +1701,8 @@ def translate_simple_statement(
         return translate_set(line, model)
     if upper.startswith("CALL "):
         return translate_call(line, model, call_targets)
+    if upper.startswith(("OPEN ", "CLOSE ")):
+        return _translate_open_close(line, model)
     if upper.startswith("PERFORM "):
         # Loops handled by block translator.
         if PERFORM_UNTIL.fullmatch(line) or PERFORM_VARYING.fullmatch(line):
@@ -1489,6 +1796,10 @@ def translate_procedure_blocks(
                 continue
             if upper.startswith("PERFORM VARYING "):
                 chunk, j = translate_perform_varying(j)
+                body.extend(chunk)
+                continue
+            if upper.startswith("READ "):
+                chunk, j = translate_read(j)
                 body.extend(chunk)
                 continue
             if is_paragraph_header(line):
@@ -1593,7 +1904,9 @@ def translate_procedure_blocks(
             if cond is None:
                 notes.append(f"Line {number_w}: {when_line}")
                 out.append(f"# TODO: COBOL line {number_w}: {when_line}")
-                out.extend(when_body)
+                out.append("if False:" if branch_index == 0 else "elif False:")
+                out.extend(_indent_block(when_body))
+                branch_index += 1
                 continue
 
             if branch_index == 0:
@@ -1619,7 +1932,7 @@ def translate_procedure_blocks(
             j += 1
         if cond is None:
             notes.append(f"Line {number}: {line}")
-            return [f"# TODO: COBOL line {number}: {line}", *body], j
+            return [f"# TODO: COBOL line {number}: {line}", "if False:", *_indent_block(body)], j
         return [f"while not ({cond}):", *_indent_block(body)], j
 
     def translate_perform_varying(start: int) -> tuple[list[str], int]:
@@ -1638,7 +1951,7 @@ def translate_procedure_blocks(
             j += 1
         if None in (var, from_v, by_v, cond):
             notes.append(f"Line {number}: {line}")
-            return [f"# TODO: COBOL line {number}: {line}", *body], j
+            return [f"# TODO: COBOL line {number}: {line}", "if False:", *_indent_block(body)], j
         assert var is not None and from_v is not None and by_v is not None and cond is not None
         inner = [*body, f"{var.code} += {by_v.code}"]
         return [
@@ -1646,6 +1959,77 @@ def translate_procedure_blocks(
             f"while not ({cond}):",
             *_indent_block(inner),
         ], j
+
+    def _assign_read_target(target_cobol: str, expr: str) -> str | None:
+        base = target_cobol.split("(", 1)[0].strip().upper()
+        val = resolve_name(target_cobol, model)
+        if val is None:
+            return None
+        if base in model.record_specs:
+            return f"{val.code} = unpack_record({expr}, {model.record_specs[base]})"
+        if not val.is_number:
+            return _store_text(expr, val)
+        return None
+
+    def translate_read(start: int) -> tuple[list[str], int]:
+        number, line = lines[start]
+        match = READ_HEAD.fullmatch(line)
+        at_end_body: list[str] = []
+        not_at_end_body: list[str] = []
+        j = start + 1
+        if j < n and peek_upper(j) == "AT END":
+            at_end_body, j = translate_block_body(j + 1, {"NOT AT END", "END-READ"})
+        if j < n and peek_upper(j) == "NOT AT END":
+            not_at_end_body, j = translate_block_body(j + 1, {"END-READ"})
+        if j < n and peek_upper(j) == "END-READ":
+            j += 1
+
+        if match is None:
+            notes.append(f"Line {number}: {line}")
+            combined = [*at_end_body, *not_at_end_body]
+            return [
+                f"# TODO: COBOL line {number}: {line}",
+                "if False:",
+                *_indent_block(combined),
+            ], j
+
+        file_cobol = match.group(1).upper()
+        into_target = match.group(2)
+        file_info = model.files.get(file_cobol)
+        if file_info is None:
+            notes.append(f"Line {number}: {line}")
+            combined = [*at_end_body, *not_at_end_body]
+            return [
+                f"# TODO: COBOL line {number}: {line}",
+                "if False:",
+                *_indent_block(combined),
+            ], j
+
+        assigns: list[str] = []
+        if file_info.record_name:
+            rec_stmt = _assign_read_target(file_info.record_name, "_rec")
+            if rec_stmt is not None:
+                assigns.append(rec_stmt)
+        if into_target:
+            into_stmt = _assign_read_target(into_target, "_rec")
+            if into_stmt is None:
+                notes.append(f"Line {number}: {line}")
+                assigns.append(f"# TODO: COBOL line {number}: {line}")
+            else:
+                assigns.append(into_stmt)
+
+        out = [f"_rec = {file_info.py_name}.read_next()"]
+        success_body = [*assigns, *not_at_end_body]
+        if at_end_body or not success_body:
+            out.append("if _rec is None:")
+            out.extend(_indent_block(at_end_body))
+            if success_body:
+                out.append("else:")
+                out.extend(_indent_block(success_body))
+        else:
+            out.append("if _rec is not None:")
+            out.extend(_indent_block(success_body))
+        return out, j
 
     while i < n:
         number, line = lines[i]
@@ -1675,6 +2059,10 @@ def translate_procedure_blocks(
             continue
         if upper.startswith("PERFORM VARYING "):
             chunk, i = translate_perform_varying(i)
+            emit_target().extend(chunk)
+            continue
+        if upper.startswith("READ "):
+            chunk, i = translate_read(i)
             emit_target().extend(chunk)
             continue
 
@@ -1734,9 +2122,15 @@ def build_script(
     stubs: list[str] = []
     if not is_callee and call_targets:
         for target in call_targets:
-            stubs.append(f"def {target}(*_args):")
+            stubs.append(f"def _stub_{target}(*_args):")
             stubs.append('    """Stub until the converted callee is loaded."""')
             stubs.append("    return _args[-1] if _args else None")
+            stubs.append("")
+            stubs.append(
+                f"{target} = load_callee("
+                f"{target!r}, _stub_{target}, globals().get('__file__'), "
+                f"current=globals().get({target!r}))"
+            )
             stubs.append("")
 
     body: list[str] = [*storage]
@@ -1788,9 +2182,29 @@ def build_script(
     if not top_level:
         body.append("pass")
 
+    rendered_code = "\n".join([*stubs, *body])
+    import_lines: list[str] = []
+    if "Decimal(" in rendered_code:
+        import_lines.append("from decimal import Decimal")
+    optional_runtime = (
+        "CobolFile",
+        "FieldSpec",
+        "display_group",
+        "format_edited_number",
+        "load_callee",
+        "unpack_record",
+    )
+    runtime_imports = [
+        "cobol_number",
+        "cobol_text",
+        "display_number",
+        *(sym for sym in optional_runtime if sym in rendered_code),
+    ]
+    import_lines.append(f"from legacylift.cobol.runtime import {', '.join(runtime_imports)}")
+
     header = [
         f"# Draft conversion of {program_name}. Review TODO lines before use.",
-        "from legacylift.cobol.runtime import cobol_number, cobol_text, display_number",
+        *import_lines,
         "",
         *stubs,
         f"def {fn_name}({params}):",
@@ -1894,8 +2308,8 @@ def translate_program(
         # Last elementary USING item (not a group that owns children).
         for cobol in reversed(using_names):
             is_group = any(
-                model.fields.get(cobol, Value("", False)).code == g
-                for g, _k, *_rest in model.group_children.values()
+                model.fields.get(cobol, Value("", False)).code == meta.container_code
+                for meta in model.group_children.values()
             )
             if is_group:
                 continue

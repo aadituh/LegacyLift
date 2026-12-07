@@ -16,6 +16,7 @@ records whether stdout matches (``verified`` / ``mismatch``), or
 ``not_verified`` when the runner is off or unreachable.
 """
 
+import re
 import threading
 from dataclasses import dataclass
 from itertools import pairwise
@@ -56,6 +57,7 @@ from legacylift.models import (
 from legacylift.providers import ModelChoice, TranslationRequest, Translator
 from legacylift.providers.types import GroqSnapshot, TranslationResponse
 from legacylift.sample_data import DEMO_FILES, DEMO_NAME
+from legacylift.schemas import ProjectSummary
 from legacylift.services.conversion import conversion_status, convert_file, python_file_name
 from legacylift.services.uploads import KIND_BY_SUFFIX, RawUpload, decode_upload
 from legacylift.services.verification import Runner, verify_project
@@ -300,6 +302,13 @@ class ProjectService:
             return projects
         return [project for project in projects if project.owner_id == owner_id]
 
+    def list_project_summaries(
+        self, owner_id: str | None = None, *, match_unowned: bool = False
+    ) -> list[ProjectSummary]:
+        """Return newest-first project summaries without loading file or run blobs."""
+        with self._lock:
+            return self.store.list_summaries(owner_id, match_unowned=match_unowned)
+
     def delete_project(self, project: Project) -> None:
         """Delete a project, its files, and its runs.
 
@@ -471,10 +480,12 @@ class ProjectService:
             >>> service = ProjectService(ProjectStore(data_dir=None, max_projects=10))
             >>> run, counts = service.analyze(service.create_demo_project())
             >>> run.status, counts.program_count, counts.copybook_count, counts.data_file_count
-            (<RunStatus.ANALYZED: 'analyzed'>, 5, 3, 2)
+            (<RunStatus.ANALYZED: 'analyzed'>, 6, 3, 2)
             >>> run.programs[0].program_id
             'BANKMAIN'
         """
+        with self._lock:
+            self._refresh(project)
         if not project.files:
             raise ProjectStateError("Upload files before analyzing.")
 
@@ -526,14 +537,19 @@ class ProjectService:
             ProjectStateError: The project has no files or no programs, or the
                 Gemini key is unset.
         """
+        with self._lock:
+            self._refresh(project)
         if not project.files:
             raise ProjectStateError("Upload files before analyzing.")
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
         if not programs:
             raise ProjectStateError("Upload a .cbl or .cob program before describing it.")
+        if not project.owner_id:
+            raise ProjectStateError("Sign in and use an owned project before describing it.")
+        selected = choice or ModelChoice()
+        self._require_provider_key(selected)
         parsed = [parse_program(file.name, file.content) for file in programs]
         catalog = [file.name for file in project.files]
-        selected = choice or ModelChoice()
 
         def send(prompt: str, api_key: str) -> str:
             response = self.translator.translate(
@@ -547,7 +563,12 @@ class ProjectService:
             )
             return response.text
 
-        return describe_map(parsed, catalog, api_key=self.gemini_api_key, complete_prompt=send)
+        return describe_map(
+            parsed,
+            catalog,
+            api_key=self.gemini_api_key or "__provider_routed__",
+            complete_prompt=send,
+        )
 
     def convert(self, project: Project) -> Run:
         """Convert every program in a project and save the results in a convert run.
@@ -565,6 +586,8 @@ class ProjectService:
             ProjectStateError: If the project has no ``.cbl`` or ``.cob`` files.
             ConversionError: If a program cannot be converted.
         """
+        with self._lock:
+            self._refresh(project)
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
         if not programs:
             raise ProjectStateError("Upload a .cbl or .cob program before converting.")
@@ -615,6 +638,8 @@ class ProjectService:
                 ...
             legacylift.errors.ProjectStateError: Convert the project before requesting verification.
         """
+        with self._lock:
+            self._refresh(project)
         latest = self._python_to_verify(project)
         status, checks = verify_project(self.runner, project, latest.files)
         return self._save_run(project, RunKind.VERIFY, status, checks=checks)
@@ -641,31 +666,33 @@ class ProjectService:
                 concern with no safe suggestion, or names lines the file does
                 not have.
         """
+        with self._lock:
+            self._refresh(project)
         draft = self._latest_convert(project)
         review_run = self._ai_review_after(project, draft)
         prior = self._prior_human_review_decisions(project, draft)
         combined = _merge_review_choices(review_run.reviews, prior, choices)
         recorded = _recorded_decisions(review_run.reviews, combined)
-        files = [
-            converted.model_copy(
-                update={
-                    "python": _apply_decisions(
-                        converted.python,
-                        [
-                            decision
-                            for decision in recorded
-                            if decision.python_name == converted.python_name
-                        ],
-                    )
-                }
+        files: list[ConvertedProjectFile] = []
+        for converted in draft.files:
+            file_decisions = [
+                decision for decision in recorded if decision.python_name == converted.python_name
+            ]
+            updated_python = _apply_decisions(converted.python, file_decisions)
+            updated_notes = _remaining_notes(converted.python, updated_python, converted.notes)
+            files.append(
+                converted.model_copy(
+                    update={
+                        "python": updated_python,
+                        "notes": updated_notes,
+                        "status": conversion_status(updated_notes),
+                    }
+                )
             )
-            for converted in draft.files
-        ]
-        status = (
-            RunStatus.REVIEW_REQUIRED
-            if _suggestion_left_unapproved(review_run.reviews, recorded)
-            else RunStatus.DRAFT
+        needs_review = any(f.notes for f in files) or _suggestion_left_unapproved(
+            review_run.reviews, recorded
         )
+        status = RunStatus.REVIEW_REQUIRED if needs_review else RunStatus.DRAFT
         return self._save_run(project, RunKind.HUMAN_REVIEW, status, files, decisions=recorded)
 
     def restore(self, project: Project) -> Run:
@@ -680,6 +707,8 @@ class ProjectService:
         Raises:
             ProjectStateError: The project has not been converted.
         """
+        with self._lock:
+            self._refresh(project)
         draft = self._latest_convert(project)
         files = [converted.model_copy(deep=True) for converted in draft.files]
         return self._save_run(project, RunKind.HUMAN_REVIEW, draft.status, files, decisions=[])
@@ -765,6 +794,8 @@ class ProjectService:
             ProjectStateError: The project has not been converted, or the API key is unset.
             AIReviewError: Every selected provider failed, or Gemini timed out.
         """
+        with self._lock:
+            self._refresh(project)
         convert_runs = [run for run in project.runs if run.kind == RunKind.CONVERT]
         if not convert_runs:
             raise ProjectStateError("Convert the project before requesting an AI review.")
@@ -1008,6 +1039,22 @@ def _merge_review_choices(
         key = (choice.python_name, tuple(sorted(concern.python_lines)))
         merged[key] = choice
     return list(merged.values())
+
+
+_TODO_NOTE_LINE = re.compile(r"^Line\s+(\d+):")
+
+
+def _remaining_notes(original_python: str, updated_python: str, notes: list[str]) -> list[str]:
+    """Drop resolved converter notes whose ``# TODO: COBOL line N:`` marker disappeared."""
+    remaining: list[str] = []
+    for note in notes:
+        matched = _TODO_NOTE_LINE.match(note)
+        if matched is not None:
+            marker = f"# TODO: COBOL line {matched.group(1)}:"
+            if marker in original_python and marker not in updated_python:
+                continue
+        remaining.append(note)
+    return remaining
 
 
 def _suggestion_left_unapproved(reviews: list[FileReview], recorded: list[ReviewDecision]) -> bool:

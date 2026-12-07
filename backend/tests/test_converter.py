@@ -72,10 +72,10 @@ def test_supported_code_converts_and_runs(storage, procedure, printed):
             ['Line 3: 01 N PIC 9 VALUE "ten"', "Line 5: DISPLAY N"],
         ),
         (
-            # Edited PIC still unsupported; groups and level 88 convert elsewhere.
-            "01 AMT PIC ZZZ9.",
+            # Packed decimal COMP-3 still unsupported; edited PICs convert directly.
+            "01 AMT PIC 9(4) COMP-3.",
             "DISPLAY 1.",
-            ["Line 3: 01 AMT PIC ZZZ9"],
+            ["Line 3: 01 AMT PIC 9(4) COMP-3"],
         ),
         (
             "01 WS-DAYS PIC 999 VALUE 30.\nLINKAGE SECTION.\n01 LS-DAYS PIC 999.",  # parameters
@@ -93,6 +93,29 @@ def test_unsupported_code_goes_to_review_and_still_runs(storage, procedure, note
     draft = translate_program(program(storage, procedure))
     assert draft.notes == notes
     run_python(draft.python)
+
+
+@pytest.mark.parametrize(
+    "procedure",
+    [
+        'PERFORM UNTIL N IS NUMERIC\n    DISPLAY "LOOP"\nEND-PERFORM.',
+        'PERFORM VARYING N FROM 1 BY 1 UNTIL N IS NUMERIC\n    DISPLAY "LOOP"\nEND-PERFORM.',
+    ],
+)
+def test_unsupported_loop_is_a_review_note_and_its_body_does_not_run(procedure):
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert len(draft.notes) == 1
+    assert run_python(draft.python) == ""
+
+
+def test_unsupported_when_is_a_review_note_and_its_branch_does_not_run():
+    procedure = (
+        'EVALUATE TRUE\n    WHEN N IS NUMERIC\n        DISPLAY "A"\n'
+        '    WHEN OTHER\n        DISPLAY "B"\nEND-EVALUATE.'
+    )
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert len(draft.notes) == 1
+    assert run_python(draft.python) == "B\n"
 
 
 @pytest.mark.parametrize("verb", ["MOVE", "ADD", "SUBTRACT"])
@@ -260,6 +283,38 @@ def test_decimal_picture_uses_decimal_and_runs():
     assert run_python(draft.python) == "00010.00\n"
 
 
+def test_decimal_literals_stay_exact():
+    # As a float, 4.35 * 100 is 434.99999999999994, which COBOL truncation would make 434.
+    source = program("01 CENTS PIC 9(3).", "COMPUTE CENTS = 4.35 * 100.\nDISPLAY CENTS.")
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "Decimal('4.35')" in draft.python
+    assert "from decimal import Decimal" in draft.python
+    assert run_python(draft.python) == "435\n"
+
+
+@pytest.mark.parametrize(
+    ("condition", "printed"),
+    [
+        ("N NOT = 5", "Y\n"),  # N is 7
+        ("N NOT < 7", "Y\n"),
+        ("N NOT > 6", "N\n"),
+        ("N <> 7", "N\n"),
+        ("N = 5 OR 7", "Y\n"),  # abbreviated: N = 5 OR N = 7
+        ("N > 5 AND < 8", "Y\n"),  # abbreviated: N > 5 AND N < 8
+        ("N > 5 AND NOT = 7", "N\n"),  # abbreviated: N > 5 AND N != 7
+    ],
+)
+def test_negated_and_abbreviated_conditions_convert(condition, printed):
+    source = program(
+        "01 N PIC 99 VALUE 7.",
+        f'IF {condition}\n    DISPLAY "Y"\nELSE\n    DISPLAY "N"\nEND-IF.',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == printed
+
+
 def test_unsupported_lines_remain_visible_as_review_notes_on_draft():
     """Acceptance: lines that still cannot convert stay visible as review notes."""
     source = program(
@@ -326,17 +381,41 @@ PROCEDURE DIVISION.
 
 
 @pytest.mark.parametrize(
+    ("storage", "item", "expected"),
+    [
+        (
+            '01 LINE-OUT.\n   05 A PIC X(2) VALUE "AB".\n   05 B PIC X(2) VALUE "CD".',
+            "LINE-OUT",
+            "ABCD\n",
+        ),
+        (
+            '01 LINE-OUT.\n   05 FILLER PIC X VALUE "*".\n   05 A PIC X(2) VALUE "AB".',
+            "LINE-OUT",
+            "*AB\n",
+        ),
+        (
+            '01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".',
+            "ROW(1)",
+            "AB\n",
+        ),
+    ],
+)
+def test_display_of_flat_group_prints_cobol_bytes(storage: str, item: str, expected: str):
+    """DISPLAY of a flat group or one OCCURS record prints fixed-width fields and FILLER."""
+    draft = translate_program(program(storage, f"DISPLAY {item}."))
+    assert draft.notes == []
+    assert run_python(draft.python) == expected
+
+
+@pytest.mark.parametrize(
     ("storage", "item"),
     [
-        ('01 LINE-OUT.\n   05 A PIC X(2) VALUE "AB".\n   05 B PIC X(2) VALUE "CD".', "LINE-OUT"),
-        ('01 LINE-OUT.\n   05 FILLER PIC X VALUE "*".\n   05 A PIC X(2) VALUE "AB".', "LINE-OUT"),
-        ('01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".', "ROW(1)"),
         ('01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 A PIC X(2) VALUE "AB".', "ROW"),
         ('01 TBL.\n   05 X OCCURS 2 TIMES PIC X VALUE "A".', "X"),
     ],
 )
 def test_display_of_a_group_becomes_a_review_note(storage: str, item: str):
-    """DISPLAY of a group or whole table prints its bytes in COBOL; refuse, don't print a dict."""
+    """DISPLAY of a whole unsubscripted OCCURS table becomes a review note."""
     draft = translate_program(program(storage, f"DISPLAY {item}."))
     assert any(note.endswith(f"DISPLAY {item}") for note in draft.notes)
     printed = run_python(draft.python)
@@ -506,6 +585,38 @@ PROCEDURE DIVISION.
     assert output.getvalue() == "OK\n00015\n"
 
 
+CALLEE = """PROGRAM-ID. ADDFEE.
+LINKAGE SECTION.
+01 LS-BAL PIC 9(5).
+PROCEDURE DIVISION USING LS-BAL.
+    ADD 5 TO LS-BAL
+    GOBACK.
+"""
+CALLER = """PROGRAM-ID. CALLER.
+WORKING-STORAGE SECTION.
+01 WS-BAL PIC 9(5) VALUE 10.
+PROCEDURE DIVISION.
+    CALL "ADDFEE" USING WS-BAL
+    DISPLAY WS-BAL
+    STOP RUN.
+"""
+
+
+def test_call_loads_the_converted_callee_from_the_same_folder(tmp_path, monkeypatch):
+    callee = translate_program(CALLEE)
+    caller = translate_program(CALLER)
+    assert callee.notes == caller.notes == []
+    assert "load_callee(" in caller.python
+    (tmp_path / "ADDFEE.py").write_text(callee.python, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(caller.python) == "00015\n"
+
+
+def test_call_keeps_the_stub_when_the_callee_was_not_converted(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert run_python(translate_program(CALLER).python) == "00010\n"
+
+
 def test_compute_rounded_split_across_lines_joins_and_runs():
     """COMPUTE ROUNDED = on one line and the expression on the next (issue #97)."""
     source = """PROGRAM-ID. SPLIT1.
@@ -564,3 +675,160 @@ def test_paragraph_with_only_review_notes_still_compiles():
     draft = translate_program(source)
     assert draft.notes == ["Line 8: OPEN INPUT ACCT-FILE"]
     assert run_python(draft.python) == "START\n"
+
+
+def test_edited_picture_and_negated_condition_translate():
+    """Edited numeric PICs format like COBOL DISPLAY and NOT = avoids 'not =='."""
+    source = """PROGRAM-ID. EDIT1.
+WORKING-STORAGE SECTION.
+01 WS-A PIC 9(3) VALUE 4.
+01 WS-OUT PIC ZZ9.
+01 WS-BAL PIC S9(5)V99 VALUE -65.
+01 WS-BAL-OUT PIC -,---,--9.99.
+PROCEDURE DIVISION.
+    MOVE WS-A TO WS-OUT
+    MOVE WS-BAL TO WS-BAL-OUT
+    IF WS-A NOT = 5
+        DISPLAY WS-OUT "|" WS-BAL-OUT
+    END-IF
+    STOP RUN.
+"""
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == "  4|      -65.00\n"
+
+
+def test_edited_picture_inside_a_group_displays_formatted():
+    source = program(
+        "01 STMT.\n   05 BAL PIC Z,ZZZ,ZZ9.99.",
+        "MOVE 12500.5 TO BAL.\nDISPLAY BAL.",
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "format_edited_number" in draft.python
+    assert run_python(draft.python) == "   12,500.50\n"
+
+
+FILE_PROGRAM = """IDENTIFICATION DIVISION.
+PROGRAM-ID. READER.
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+    SELECT ACCOUNT-FILE ASSIGN TO "accounts.dat"
+        ORGANIZATION IS LINE SEQUENTIAL.
+DATA DIVISION.
+FILE SECTION.
+FD  ACCOUNT-FILE.
+01  ACCOUNT-LINE PIC X(12).
+WORKING-STORAGE SECTION.
+01  WS-COUNT PIC 9 VALUE 0.
+PROCEDURE DIVISION.
+    DISPLAY WS-COUNT
+    STOP RUN.
+"""
+
+
+def test_file_control_and_fd_declare_a_sequential_file_and_its_record():
+    draft = translate_program(FILE_PROGRAM)
+    assert draft.notes == []
+    assert "account_file = CobolFile('accounts.dat')" in draft.python
+    assert "CobolFile" in draft.python.splitlines()[1]  # imported
+    assert "account_line = cobol_text(" in draft.python
+    assert run_python(draft.python) == "0\n"
+
+
+def test_fd_for_a_file_without_select_is_a_review_note():
+    source = FILE_PROGRAM.replace("FD  ACCOUNT-FILE.", "FD  OTHER-FILE.")
+    draft = translate_program(source)
+    assert draft.notes == ["Line 10: FD  OTHER-FILE"]
+
+
+READ_PROCEDURE = """PROCEDURE DIVISION.
+    OPEN INPUT ACCOUNT-FILE
+    PERFORM UNTIL WS-EOF = "Y"
+        READ ACCOUNT-FILE
+            AT END
+                MOVE "Y" TO WS-EOF
+            NOT AT END
+                ADD 1 TO WS-COUNT
+                DISPLAY ACCOUNT-LINE
+        END-READ
+    END-PERFORM
+    CLOSE ACCOUNT-FILE
+    DISPLAY "READ " WS-COUNT
+    STOP RUN.
+"""
+
+
+def test_open_read_at_end_and_close_read_a_file_line_by_line(tmp_path, monkeypatch):
+    source = FILE_PROGRAM.split("PROCEDURE DIVISION.")[0].replace(
+        "01  WS-COUNT PIC 9 VALUE 0.", '01  WS-COUNT PIC 9 VALUE 0.\n01  WS-EOF PIC X VALUE "N".'
+    )
+    draft = translate_program(source + READ_PROCEDURE)
+    assert draft.notes == []
+    (tmp_path / "accounts.dat").write_text("100001ALICE\n100002BOB\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(draft.python) == "100001ALICE \n100002BOB   \nREAD 2\n"
+
+
+def test_read_of_an_undeclared_file_is_a_review_note_and_its_branches_do_not_run():
+    procedure = (
+        'READ OTHER-FILE\n    AT END\n        DISPLAY "END"\n'
+        '    NOT AT END\n        DISPLAY "LINE"\nEND-READ.'
+    )
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert draft.notes == ["Line 5: READ OTHER-FILE"]
+    assert run_python(draft.python) == ""
+
+
+ACCOUNT_GROUP = (
+    "01 ACCT.\n   05 ACCT-ID PIC X(6).\n   05 FILLER PIC X.\n"
+    "   05 ACCT-BAL PIC S9(7)V99 SIGN LEADING SEPARATE."
+)
+
+
+def test_move_text_into_a_group_splits_it_into_the_fields():
+    source = program(
+        ACCOUNT_GROUP,
+        'MOVE "100001 +001250050" TO ACCT.\nDISPLAY ACCT-ID "|" ACCT-BAL.',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "unpack_record(" in draft.python
+    assert run_python(draft.python) == "100001|+0012500.50\n"
+
+
+def test_move_text_into_one_row_of_an_occurs_table_fills_that_row():
+    source = program(
+        "01 TBL.\n   05 ROW OCCURS 2 TIMES.\n      10 CODE-A PIC X(2).\n      10 QTY PIC 99.",
+        'MOVE "AB07" TO ROW(2).\nDISPLAY CODE-A(2) QTY(2).',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert run_python(draft.python) == "AB07\n"
+
+
+def test_read_into_a_group_record_fills_its_fields(tmp_path, monkeypatch):
+    source = FILE_PROGRAM.split("WORKING-STORAGE SECTION.")[0] + (
+        "WORKING-STORAGE SECTION.\n" + ACCOUNT_GROUP + "\n"
+        "PROCEDURE DIVISION.\n    OPEN INPUT ACCOUNT-FILE\n"
+        "    READ ACCOUNT-FILE INTO ACCT\n    END-READ\n    CLOSE ACCOUNT-FILE\n"
+        '    DISPLAY ACCT-ID "|" ACCT-BAL\n    STOP RUN.\n'
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    (tmp_path / "accounts.dat").write_text("100002 -000006500\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(draft.python) == "100002|-0000065.00\n"
+
+
+def test_display_of_a_read_record_prints_numbers_signs_and_filler_like_cobol():
+    source = program(
+        ACCOUNT_GROUP,
+        'MOVE "100001 -001250050" TO ACCT.\nDISPLAY "[" ACCT "]".',
+    )
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "display_group(" in draft.python
+    # FILLER prints as a space; the signed field prints like a DISPLAY of that field.
+    assert run_python(draft.python) == "[100001 -0012500.50]\n"

@@ -52,7 +52,9 @@ class FakeRunner:
         return self.cobol[main]
 
     def run_python(self, scripts, *, main, data_files) -> RunResult:
-        self.python_runs.append({"main": main, "data_files": list(data_files)})
+        self.python_runs.append(
+            {"scripts": list(scripts), "main": main, "data_files": list(data_files)}
+        )
         return run_python(scripts, main=main, data_files=data_files)
 
 
@@ -82,7 +84,7 @@ def test_verify_is_off_unless_the_setting_turns_it_on(client: TestClient):
     assert body["files"][0]["error"] == body["note"].removeprefix("Outputs were not compared. ")
 
 
-def test_sample_bank_feesched_verifies_and_bankmain_shows_a_diff(client: TestClient):
+def test_sample_bank_verifies_bankmain_and_feesched(client: TestClient):
     runner = FakeRunner(
         {
             "BANKMAIN.cbl": printed((RECORDED / "bank" / "sample" / "BANKMAIN.out").read_text()),
@@ -94,7 +96,7 @@ def test_sample_bank_feesched_verifies_and_bankmain_shows_a_diff(client: TestCli
 
     body = client.post(f"{base}/verify").json()
 
-    assert (body["status"], body["passed"]) == ("mismatch", False)
+    assert (body["status"], body["passed"]) == ("verified", True)
     bankmain, feesched = body["files"]  # TXNPOST and INTCALC run inside BANKMAIN
     assert (feesched["source_name"], feesched["equivalent"], feesched["diff"]) == (
         "FEESCHED.cbl",
@@ -102,10 +104,11 @@ def test_sample_bank_feesched_verifies_and_bankmain_shows_a_diff(client: TestCli
         "",
     )
     assert feesched["python_stdout"] == feesched["cobol_stdout"]
-    assert bankmain["source_name"] == "BANKMAIN.cbl"
-    assert bankmain["equivalent"] is False
-    assert bankmain["diff"].startswith("--- cobol\n+++ python\n")
-    assert bankmain["error"]  # what differs, or how the draft failed
+    assert (bankmain["source_name"], bankmain["equivalent"], bankmain["diff"]) == (
+        "BANKMAIN.cbl",
+        True,
+        "",
+    )
     assert runner.cobol_runs[0] == {
         "programs": ["BANKMAIN.cbl", "TXNPOST.cbl", "INTCALC.cbl"],
         "main": "BANKMAIN.cbl",
@@ -113,11 +116,12 @@ def test_sample_bank_feesched_verifies_and_bankmain_shows_a_diff(client: TestCli
         "data_files": ["accounts.dat", "transactions.dat"],
     }
     assert runner.python_runs[0] == {
+        "scripts": ["BANKMAIN.py", "TXNPOST.py", "INTCALC.py"],  # callees run with it
         "main": "BANKMAIN.py",
         "data_files": ["accounts.dat", "transactions.dat"],
     }
     [run] = [run for run in client.get(f"{base}/runs").json()["runs"] if run["kind"] == "verify"]
-    assert client.get(f"{base}/runs/{run['id']}").json()["checks"][0]["diff"] == bankmain["diff"]
+    assert client.get(f"{base}/runs/{run['id']}").json()["checks"][0]["diff"] == ""
 
 
 def test_verified_when_every_program_prints_the_same(client: TestClient):
@@ -130,12 +134,12 @@ def test_verified_when_every_program_prints_the_same(client: TestClient):
     assert body["note"] == "COBOL and Python outputs matched for every program."
 
 
-def test_walkthrough_files_verify_monthend_and_feesched(client: TestClient):
+def test_walkthrough_files_verify_bankmain_monthend_feesched_and_flag_auditrpt(client: TestClient):
     """docs/walkthrough.md: upload every file in src/legacylift/data/ at once."""
     names = sorted(
         path.name for path in SAMPLE.iterdir() if path.suffix in {".cbl", ".cpy", ".dat"}
     )
-    assert len(names) == 10  # the most one project holds
+    assert len(names) == 11
     use_runner(
         client,
         FakeRunner(
@@ -145,15 +149,17 @@ def test_walkthrough_files_verify_monthend_and_feesched(client: TestClient):
                 ),
                 "FEESCHED.cbl": printed((RECORDED / "FEESCHED.out").read_text()),
                 "MONTHEND.cbl": printed((RECORDED / "MONTHEND.out").read_text()),
+                "AUDITRPT.cbl": printed((RECORDED / "AUDITRPT.out").read_text()),
             }
         ),
     )
     base = project_with(client, sample(*names))
     body = client.post(f"{base}/verify").json()
     assert {file["source_name"]: file["equivalent"] for file in body["files"]} == {
-        "BANKMAIN.cbl": False,
+        "BANKMAIN.cbl": True,
         "FEESCHED.cbl": True,
         "MONTHEND.cbl": True,
+        "AUDITRPT.cbl": False,
     }
 
 

@@ -95,11 +95,12 @@ def test_demo_project_is_the_sample_bank(client):
         ("3", "INTCALC.cbl", "program"),
         ("4", "FEESCHED.cbl", "program"),
         ("5", "MONTHEND.cbl", "program"),
-        ("6", "ACCTDEF.cpy", "copybook"),
-        ("7", "TXNDEF.cpy", "copybook"),
-        ("8", "FEERATES.cpy", "copybook"),
-        ("9", "accounts.dat", "data"),
-        ("10", "transactions.dat", "data"),
+        ("6", "AUDITRPT.cbl", "program"),
+        ("7", "ACCTDEF.cpy", "copybook"),
+        ("8", "TXNDEF.cpy", "copybook"),
+        ("9", "FEERATES.cpy", "copybook"),
+        ("10", "accounts.dat", "data"),
+        ("11", "transactions.dat", "data"),
     ]
 
 
@@ -107,6 +108,7 @@ def test_demo_project_converts_and_matches_the_recorded_month_end(client):
     demo = client.post("/api/projects/demo").json()
     result = client.post(f"/api/projects/{demo['id']}/convert").json()
     assert result["status"] == "review_required"
+    assert [f["source_name"] for f in result["files"] if f["notes"]] == ["AUDITRPT.cbl"]
     python = {file["source_name"]: file["python"] for file in result["files"]}
     assert run_python(python["MONTHEND.cbl"]) == (RECORDED / "MONTHEND.out").read_text("utf-8")
 

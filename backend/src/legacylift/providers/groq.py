@@ -489,7 +489,8 @@ def _chat_body(request: TranslationRequest, *, json_mode: bool = True) -> dict[s
         prompt = (
             f"{request.prompt}\n\n"
             'Respond with JSON: {"matches":[{"cobol_lines":[],"python_lines":[],"detail":"",'
-            '"suggestion":null}],"concerns":[]}'
+            '"suggestion":null}],'
+            '"concerns":[{"cobol_lines":[],"python_lines":[],"detail":"","suggestion":null}]}'
         )
         body["messages"] = [{"role": "user", "content": prompt}]
         if json_mode:
