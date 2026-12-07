@@ -260,6 +260,16 @@ def test_decimal_picture_uses_decimal_and_runs():
     assert run_python(draft.python) == "00010.00\n"
 
 
+def test_decimal_literals_stay_exact():
+    # As a float, 4.35 * 100 is 434.99999999999994, which COBOL truncation would make 434.
+    source = program("01 CENTS PIC 9(3).", "COMPUTE CENTS = 4.35 * 100.\nDISPLAY CENTS.")
+    draft = translate_program(source)
+    assert draft.notes == []
+    assert "Decimal('4.35')" in draft.python
+    assert "from decimal import Decimal" in draft.python
+    assert run_python(draft.python) == "435\n"
+
+
 def test_unsupported_lines_remain_visible_as_review_notes_on_draft():
     """Acceptance: lines that still cannot convert stay visible as review notes."""
     source = program(

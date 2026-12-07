@@ -147,7 +147,7 @@ ASSIGNMENT_OPERATORS = {
     ("ADD", "TO"): "+=",
     ("SUBTRACT", "FROM"): "-=",
 }
-RESERVED_NAMES = set(keyword.kwlist) | set(dir(builtins)) | {"main"}
+RESERVED_NAMES = set(keyword.kwlist) | set(dir(builtins)) | {"main", "Decimal"}
 PERFORM_LOOP_STARTERS = frozenset({"UNTIL", "VARYING", "WITH", "TEST"})
 # Scope terminators and clauses that must not become paragraph functions.
 NOT_PARAGRAPH_NAMES = frozenset(
@@ -453,7 +453,7 @@ def translate_value(text: str, model: FieldModel) -> Value | None:
         quote = text[0]
         return Value(repr(text[1:-1].replace(quote * 2, quote)), is_number=False)
     if DECIMAL_NUMBER.fullmatch(text):
-        return Value(str(float(text)), is_number=True, is_float=True)
+        return Value(f"Decimal({text.lstrip('+')!r})", is_number=True, is_float=True)
     if WHOLE_NUMBER.fullmatch(text):
         return Value(str(int(text)), is_number=True)
     if upper in {"ZERO", "ZEROS", "ZEROES"}:
@@ -1788,9 +1788,17 @@ def build_script(
     if not top_level:
         body.append("pass")
 
+    rendered_code = "\n".join([*stubs, *body])
+    import_lines: list[str] = []
+    if "Decimal(" in rendered_code:
+        import_lines.append("from decimal import Decimal")
+    import_lines.append(
+        "from legacylift.cobol.runtime import cobol_number, cobol_text, display_number"
+    )
+
     header = [
         f"# Draft conversion of {program_name}. Review TODO lines before use.",
-        "from legacylift.cobol.runtime import cobol_number, cobol_text, display_number",
+        *import_lines,
         "",
         *stubs,
         f"def {fn_name}({params}):",
