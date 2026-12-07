@@ -10,6 +10,7 @@ from legacylift.cobol.runtime import (
     cobol_number,
     cobol_text,
     display_number,
+    format_edited_number,
 )
 
 from helpers import run_python
@@ -120,3 +121,20 @@ def test_bankmain_heading_and_fee_fields_use_cobol_padding():
     name = cobol_text("ALICE JOHNSON", 20)
     assert len(name) == 20
     assert name.startswith("ALICE JOHNSON")
+
+
+@pytest.mark.parametrize(
+    ("value", "picture", "expected"),
+    [
+        (12500.5, "Z,ZZZ,ZZ9.99", "   12,500.50"),
+        (-65, "-,---,--9.99", "      -65.00"),
+        (26.71, "----,--9.99", "      26.71"),
+        (0, "----,--9.99", "       0.00"),
+        (24304.54, "-,---,---,--9.99", "       24,304.54"),
+        (4, "ZZ9", "  4"),
+        (42.5, "**,**9.99", "****42.50"),
+        (5, "$$9.99", " $5.00"),
+    ],
+)
+def test_format_edited_number_matches_cobol(value, picture, expected):
+    assert format_edited_number(value, picture) == expected
