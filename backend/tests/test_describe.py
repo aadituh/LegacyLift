@@ -84,7 +84,9 @@ def _upload_bank(client: TestClient, headers: dict[str, str] | None = None) -> s
     base = f"/api/projects/{created['id']}"
     names = ("BANKMAIN.cbl", "TXNPOST.cbl", "INTCALC.cbl", "ACCTDEF.cpy", "accounts.dat")
     files = [(name, (DATA / name).read_text(encoding="utf-8")) for name in names]
-    upload = client.post(f"{base}/files", files=[("files", file) for file in files], headers=headers)
+    upload = client.post(
+        f"{base}/files", files=[("files", file) for file in files], headers=headers
+    )
     assert upload.status_code == 200
     return base
 
@@ -104,7 +106,9 @@ def test_describe_endpoint_requires_sign_in(
     assert response.json()["detail"] == "Sign in and use an owned project before describing it."
 
 
-def test_describe_endpoint_requires_api_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_describe_endpoint_requires_api_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     client = make_client(tmp_path, token_secret=SECRET)
     headers = _sign_in(client)
 
@@ -118,7 +122,9 @@ def test_describe_endpoint_requires_api_key(tmp_path: Path, monkeypatch: pytest.
     assert "LEGACYLIFT_GEMINI_API_KEY" in response.json()["detail"]
 
 
-def test_describe_endpoint_returns_mocked_map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_describe_endpoint_returns_mocked_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     client = make_client(tmp_path, gemini_api_key="test-key", token_secret=SECRET)
     headers = _sign_in(client)
     monkeypatch.setattr("legacylift.cobol.describe.complete", lambda prompt, api_key: FAKE_MAP)
