@@ -119,7 +119,10 @@ def complete(prompt: str, api_key: str) -> str:
     Raises:
         ProjectStateError: Gemini returned no text.
     """
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=30_000),
+    )
     response = client.models.generate_content(
         model=GEMINI_MODEL,
         contents=prompt,
