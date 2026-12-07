@@ -16,6 +16,7 @@ records whether stdout matches (``verified`` / ``mismatch``), or
 ``not_verified`` when the runner is off or unreachable.
 """
 
+import re
 import threading
 from dataclasses import dataclass
 from itertools import pairwise
@@ -670,26 +671,26 @@ class ProjectService:
         prior = self._prior_human_review_decisions(project, draft)
         combined = _merge_review_choices(review_run.reviews, prior, choices)
         recorded = _recorded_decisions(review_run.reviews, combined)
-        files = [
-            converted.model_copy(
-                update={
-                    "python": _apply_decisions(
-                        converted.python,
-                        [
-                            decision
-                            for decision in recorded
-                            if decision.python_name == converted.python_name
-                        ],
-                    )
-                }
+        files: list[ConvertedProjectFile] = []
+        for converted in draft.files:
+            file_decisions = [
+                decision for decision in recorded if decision.python_name == converted.python_name
+            ]
+            updated_python = _apply_decisions(converted.python, file_decisions)
+            updated_notes = _remaining_notes(converted.python, updated_python, converted.notes)
+            files.append(
+                converted.model_copy(
+                    update={
+                        "python": updated_python,
+                        "notes": updated_notes,
+                        "status": conversion_status(updated_notes),
+                    }
+                )
             )
-            for converted in draft.files
-        ]
-        status = (
-            RunStatus.REVIEW_REQUIRED
-            if _suggestion_left_unapproved(review_run.reviews, recorded)
-            else RunStatus.DRAFT
+        needs_review = any(f.notes for f in files) or _suggestion_left_unapproved(
+            review_run.reviews, recorded
         )
+        status = RunStatus.REVIEW_REQUIRED if needs_review else RunStatus.DRAFT
         return self._save_run(project, RunKind.HUMAN_REVIEW, status, files, decisions=recorded)
 
     def restore(self, project: Project) -> Run:
@@ -1036,6 +1037,22 @@ def _merge_review_choices(
         key = (choice.python_name, tuple(sorted(concern.python_lines)))
         merged[key] = choice
     return list(merged.values())
+
+
+_TODO_NOTE_LINE = re.compile(r"^Line\s+(\d+):")
+
+
+def _remaining_notes(original_python: str, updated_python: str, notes: list[str]) -> list[str]:
+    """Drop resolved converter notes whose ``# TODO: COBOL line N:`` marker disappeared."""
+    remaining: list[str] = []
+    for note in notes:
+        matched = _TODO_NOTE_LINE.match(note)
+        if matched is not None:
+            marker = f"# TODO: COBOL line {matched.group(1)}:"
+            if marker in original_python and marker not in updated_python:
+                continue
+        remaining.append(note)
+    return remaining
 
 
 def _suggestion_left_unapproved(reviews: list[FileReview], recorded: list[ReviewDecision]) -> bool:
