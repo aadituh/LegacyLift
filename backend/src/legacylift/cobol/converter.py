@@ -71,6 +71,13 @@ SELECT_STMT = re.compile(
     re.IGNORECASE,
 )
 FD_STMT = re.compile(r"^FD\s+([A-Z][A-Z0-9-]*)$", re.IGNORECASE)
+OPEN_INPUT_STMT = re.compile(r"^OPEN\s+INPUT\s+(.+)$", re.IGNORECASE)
+CLOSE_STMT = re.compile(r"^CLOSE\s+(.+)$", re.IGNORECASE)
+READ_HEAD = re.compile(
+    r"^READ\s+([A-Z][A-Z0-9-]*)(?:\s+(?:NEXT\s+)?RECORD)?"
+    r"(?:\s+INTO\s+([A-Z][A-Z0-9-]*(?:\s*\(\s*[A-Z0-9+-]+\s*\))?))?$",
+    re.IGNORECASE,
+)
 
 # Elementary: level, name, PIC, optional VALUE. Trailing SIGN … is ignored.
 FIELD_ENTRY = re.compile(
@@ -1564,6 +1571,29 @@ def translate_call(
     return call
 
 
+def _translate_open_close(line: str, model: FieldModel) -> str | None:
+    """Translate ``OPEN INPUT file...`` or ``CLOSE file...``."""
+    open_match = OPEN_INPUT_STMT.fullmatch(line.strip())
+    if open_match:
+        method = "open_input"
+        names = open_match.group(1).split()
+    else:
+        close_match = CLOSE_STMT.fullmatch(line.strip())
+        if close_match is None:
+            return None
+        method = "close"
+        names = close_match.group(1).split()
+    if not names:
+        return None
+    calls: list[str] = []
+    for name in names:
+        file_info = model.files.get(name.upper())
+        if file_info is None:
+            return None
+        calls.append(f"{file_info.py_name}.{method}()")
+    return "; ".join(calls)
+
+
 def translate_simple_statement(
     line: str,
     model: FieldModel,
@@ -1582,6 +1612,8 @@ def translate_simple_statement(
         return translate_set(line, model)
     if upper.startswith("CALL "):
         return translate_call(line, model, call_targets)
+    if upper.startswith(("OPEN ", "CLOSE ")):
+        return _translate_open_close(line, model)
     if upper.startswith("PERFORM "):
         # Loops handled by block translator.
         if PERFORM_UNTIL.fullmatch(line) or PERFORM_VARYING.fullmatch(line):
@@ -1675,6 +1707,10 @@ def translate_procedure_blocks(
                 continue
             if upper.startswith("PERFORM VARYING "):
                 chunk, j = translate_perform_varying(j)
+                body.extend(chunk)
+                continue
+            if upper.startswith("READ "):
+                chunk, j = translate_read(j)
                 body.extend(chunk)
                 continue
             if is_paragraph_header(line):
@@ -1835,6 +1871,74 @@ def translate_procedure_blocks(
             *_indent_block(inner),
         ], j
 
+    def _assign_read_target(target_cobol: str, expr: str) -> str | None:
+        val = resolve_name(target_cobol, model)
+        if val is None:
+            return None
+        if not val.is_number:
+            return _store_text(expr, val)
+        return None
+
+    def translate_read(start: int) -> tuple[list[str], int]:
+        number, line = lines[start]
+        match = READ_HEAD.fullmatch(line)
+        at_end_body: list[str] = []
+        not_at_end_body: list[str] = []
+        j = start + 1
+        if j < n and peek_upper(j) == "AT END":
+            at_end_body, j = translate_block_body(j + 1, {"NOT AT END", "END-READ"})
+        if j < n and peek_upper(j) == "NOT AT END":
+            not_at_end_body, j = translate_block_body(j + 1, {"END-READ"})
+        if j < n and peek_upper(j) == "END-READ":
+            j += 1
+
+        if match is None:
+            notes.append(f"Line {number}: {line}")
+            combined = [*at_end_body, *not_at_end_body]
+            return [
+                f"# TODO: COBOL line {number}: {line}",
+                "if False:",
+                *_indent_block(combined),
+            ], j
+
+        file_cobol = match.group(1).upper()
+        into_target = match.group(2)
+        file_info = model.files.get(file_cobol)
+        if file_info is None:
+            notes.append(f"Line {number}: {line}")
+            combined = [*at_end_body, *not_at_end_body]
+            return [
+                f"# TODO: COBOL line {number}: {line}",
+                "if False:",
+                *_indent_block(combined),
+            ], j
+
+        assigns: list[str] = []
+        if file_info.record_name:
+            rec_stmt = _assign_read_target(file_info.record_name, "_rec")
+            if rec_stmt is not None:
+                assigns.append(rec_stmt)
+        if into_target:
+            into_stmt = _assign_read_target(into_target, "_rec")
+            if into_stmt is None:
+                notes.append(f"Line {number}: {line}")
+                assigns.append(f"# TODO: COBOL line {number}: {line}")
+            else:
+                assigns.append(into_stmt)
+
+        out = [f"_rec = {file_info.py_name}.read_next()"]
+        success_body = [*assigns, *not_at_end_body]
+        if at_end_body or not success_body:
+            out.append("if _rec is None:")
+            out.extend(_indent_block(at_end_body))
+            if success_body:
+                out.append("else:")
+                out.extend(_indent_block(success_body))
+        else:
+            out.append("if _rec is not None:")
+            out.extend(_indent_block(success_body))
+        return out, j
+
     while i < n:
         number, line = lines[i]
         if not line:
@@ -1863,6 +1967,10 @@ def translate_procedure_blocks(
             continue
         if upper.startswith("PERFORM VARYING "):
             chunk, i = translate_perform_varying(i)
+            emit_target().extend(chunk)
+            continue
+        if upper.startswith("READ "):
+            chunk, i = translate_read(i)
             emit_target().extend(chunk)
             continue
 

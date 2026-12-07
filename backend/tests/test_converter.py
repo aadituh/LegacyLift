@@ -685,3 +685,41 @@ def test_fd_for_a_file_without_select_is_a_review_note():
     source = FILE_PROGRAM.replace("FD  ACCOUNT-FILE.", "FD  OTHER-FILE.")
     draft = translate_program(source)
     assert draft.notes == ["Line 10: FD  OTHER-FILE"]
+
+
+READ_PROCEDURE = """PROCEDURE DIVISION.
+    OPEN INPUT ACCOUNT-FILE
+    PERFORM UNTIL WS-EOF = "Y"
+        READ ACCOUNT-FILE
+            AT END
+                MOVE "Y" TO WS-EOF
+            NOT AT END
+                ADD 1 TO WS-COUNT
+                DISPLAY ACCOUNT-LINE
+        END-READ
+    END-PERFORM
+    CLOSE ACCOUNT-FILE
+    DISPLAY "READ " WS-COUNT
+    STOP RUN.
+"""
+
+
+def test_open_read_at_end_and_close_read_a_file_line_by_line(tmp_path, monkeypatch):
+    source = FILE_PROGRAM.split("PROCEDURE DIVISION.")[0].replace(
+        "01  WS-COUNT PIC 9 VALUE 0.", '01  WS-COUNT PIC 9 VALUE 0.\n01  WS-EOF PIC X VALUE "N".'
+    )
+    draft = translate_program(source + READ_PROCEDURE)
+    assert draft.notes == []
+    (tmp_path / "accounts.dat").write_text("100001ALICE\n100002BOB\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_python(draft.python) == "100001ALICE \n100002BOB   \nREAD 2\n"
+
+
+def test_read_of_an_undeclared_file_is_a_review_note_and_its_branches_do_not_run():
+    procedure = (
+        'READ OTHER-FILE\n    AT END\n        DISPLAY "END"\n'
+        '    NOT AT END\n        DISPLAY "LINE"\nEND-READ.'
+    )
+    draft = translate_program(program("01 N PIC 9.", procedure))
+    assert draft.notes == ["Line 5: READ OTHER-FILE"]
+    assert run_python(draft.python) == ""
