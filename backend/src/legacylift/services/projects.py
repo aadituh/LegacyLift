@@ -544,6 +544,8 @@ class ProjectService:
         programs = [file for file in project.files if file.kind == FileKind.PROGRAM]
         if not programs:
             raise ProjectStateError("Upload a .cbl or .cob program before describing it.")
+        if not project.owner_id:
+            raise ProjectStateError("Sign in and use an owned project before describing it.")
         selected = choice or ModelChoice()
         self._require_provider_key(selected)
         parsed = [parse_program(file.name, file.content) for file in programs]

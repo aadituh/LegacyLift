@@ -68,24 +68,32 @@ def test_describe_map_reads_model_json() -> None:
     assert described.shared_data == "They share ACCTDEF."
 
 
-@pytest.fixture
-def client_with_key(tmp_path: Path) -> TestClient:
-    return make_client(tmp_path, gemini_api_key="test-key")
+SECRET = "test-token-secret-not-used-in-production"
 
 
-def _upload_bank(client: TestClient) -> str:
-    created = client.post("/api/projects", json={"name": "Bank"}).json()
+def _sign_in(client: TestClient) -> dict[str, str]:
+    """Register and log in; return the header that makes projects owned."""
+    account = {"email": "ada@example.com", "password": "correct horse 1"}
+    client.post("/api/auth/register", json={**account, "display_name": "Ada"})
+    token = client.post("/api/auth/login", json=account).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _upload_bank(client: TestClient, headers: dict[str, str] | None = None) -> str:
+    created = client.post("/api/projects", json={"name": "Bank"}, headers=headers).json()
     base = f"/api/projects/{created['id']}"
     names = ("BANKMAIN.cbl", "TXNPOST.cbl", "INTCALC.cbl", "ACCTDEF.cpy", "accounts.dat")
     files = [(name, (DATA / name).read_text(encoding="utf-8")) for name in names]
-    upload = client.post(f"{base}/files", files=[("files", file) for file in files])
+    upload = client.post(f"{base}/files", files=[("files", file) for file in files], headers=headers)
     assert upload.status_code == 200
     return base
 
 
-def test_describe_endpoint_requires_api_key(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_describe_endpoint_requires_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    client = make_client(tmp_path, gemini_api_key="test-key", token_secret=SECRET)
+
     def fail(prompt: str, api_key: str) -> str:
         raise AssertionError("Gemini was called")
 
@@ -93,15 +101,29 @@ def test_describe_endpoint_requires_api_key(
     base = _upload_bank(client)
     response = client.post(f"{base}/describe")
     assert response.status_code == 400
+    assert response.json()["detail"] == "Sign in and use an owned project before describing it."
+
+
+def test_describe_endpoint_requires_api_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = make_client(tmp_path, token_secret=SECRET)
+    headers = _sign_in(client)
+
+    def fail(prompt: str, api_key: str) -> str:
+        raise AssertionError("Gemini was called")
+
+    monkeypatch.setattr("legacylift.cobol.describe.complete", fail)
+    base = _upload_bank(client, headers)
+    response = client.post(f"{base}/describe", headers=headers)
+    assert response.status_code == 400
     assert "LEGACYLIFT_GEMINI_API_KEY" in response.json()["detail"]
 
 
-def test_describe_endpoint_returns_mocked_map(
-    client_with_key: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_describe_endpoint_returns_mocked_map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = make_client(tmp_path, gemini_api_key="test-key", token_secret=SECRET)
+    headers = _sign_in(client)
     monkeypatch.setattr("legacylift.cobol.describe.complete", lambda prompt, api_key: FAKE_MAP)
-    base = _upload_bank(client_with_key)
-    body = client_with_key.post(f"{base}/describe").json()
+    base = _upload_bank(client, headers)
+    body = client.post(f"{base}/describe", headers=headers).json()
     assert body["programs"][0]["summary"] == "Nightly batch."
     assert body["shared_data"] == "They share ACCTDEF."
 
@@ -113,13 +135,14 @@ def test_describe_and_ai_review_use_the_same_model():
 def test_describe_routes_to_groq_when_gemini_key_is_unset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client = make_client(tmp_path, groq_api_key="groq-test-key")
+    client = make_client(tmp_path, groq_api_key="groq-test-key", token_secret=SECRET)
+    headers = _sign_in(client)
     monkeypatch.setattr(
         client.app.state.project_service.translator.groq,
         "translate",
         lambda request: TranslationResponse(text=FAKE_MAP, provider="groq", model="llama-test"),
     )
-    base = _upload_bank(client)
-    response = client.post(f"{base}/describe?mode=groq")
+    base = _upload_bank(client, headers)
+    response = client.post(f"{base}/describe?mode=groq", headers=headers)
     assert response.status_code == 200
     assert response.json()["shared_data"] == "They share ACCTDEF."
