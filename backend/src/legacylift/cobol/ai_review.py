@@ -84,7 +84,7 @@ class GeminiReview:
 
 
 def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
-    """Clear a suggestion whose Python lines are missing or outside the file.
+    """Clear suggestions whose Python lines are missing, non-contiguous, or out of range.
 
     The concern and its ``detail`` stay. The generated Python is not changed.
     """
@@ -100,10 +100,18 @@ def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> Pr
 
 
 def _without_unsafe_suggestion(finding: LineFinding, line_count: int) -> LineFinding:
-    """Return ``finding`` with ``suggestion`` cleared when its lines do not fit."""
+    """Return ``finding`` with ``suggestion`` cleared unless lines form one valid range."""
     lines = finding.python_lines
-    if finding.suggestion is None or (lines and all(1 <= number <= line_count for number in lines)):
+    if finding.suggestion is None:
         return finding
+    if lines:
+        ordered = sorted(set(lines))
+        if (
+            ordered[0] >= 1
+            and ordered[-1] <= line_count
+            and ordered == list(range(ordered[0], ordered[-1] + 1))
+        ):
+            return finding
     return finding.model_copy(update={"suggestion": None})
 
 
