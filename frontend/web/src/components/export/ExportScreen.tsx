@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { projectUrl } from "@/lib/routes";
@@ -14,7 +15,7 @@ import { ProjectNotFound } from "@/components/layout/ProjectNotFound";
 import { ProgressStatus } from "@/components/layout/ProgressStatus";
 import { RunHistory } from "./RunHistory";
 import { DownloadList } from "./DownloadList";
-import { ExportPreview } from "./ExportPreview";
+import { ExportPreview, type ExportPreviewTab } from "./ExportPreview";
 import { ruleNotesFromDrafts } from "@/lib/audit-report";
 import { ReadingGuide } from "@/components/guide/ReadingGuide";
 export function ExportScreen() {
@@ -22,6 +23,13 @@ export function ExportScreen() {
   const p = useProject(projectId || undefined),
     c = useConversion(),
     history = useRuns(projectId);
+  const [previewTab, setPreviewTab] = useState<ExportPreviewTab>("python");
+  function scrollToPreviewOnMobile() {
+    if (window.innerWidth <= 1000)
+      document
+        .getElementById("export-preview")
+        ?.scrollIntoView({ block: "start", behavior: "instant" });
+  }
   if (!projectId || p.notFound) return <ProjectNotFound />;
   if (!p.project || p.project.id !== projectId)
     return p.error && !p.loadingId ? (
@@ -65,11 +73,19 @@ export function ExportScreen() {
         <DownloadList
           onPreview={(index) => {
             c.select(index);
-            if (window.innerWidth <= 1000)
-              document
-                .getElementById("export-preview")
-                ?.scrollIntoView({ block: "start", behavior: "instant" });
+            if (previewTab !== "python" && previewTab !== "source")
+              setPreviewTab("python");
+            scrollToPreviewOnMobile();
           }}
+          onPreviewCsv={() => {
+            setPreviewTab("csv");
+            scrollToPreviewOnMobile();
+          }}
+          onPreviewPdf={() => {
+            setPreviewTab("pdf");
+            scrollToPreviewOnMobile();
+          }}
+          activePreview={previewTab}
           files={c.results}
           selectedIndex={c.selectedIndex}
           verification={c.verification}
@@ -89,6 +105,8 @@ export function ExportScreen() {
             notes={ruleNotesFromDrafts(c.results)}
             review={c.review}
             decisions={c.decisions}
+            activeView={previewTab}
+            onChangeView={setPreviewTab}
           />
         )}
       </div>

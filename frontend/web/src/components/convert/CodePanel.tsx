@@ -30,6 +30,7 @@ export function CodePanel({
   view = "both",
   focusLine,
   pythonFocusLine,
+  scrollPythonToFocus = false,
 }: {
   cobol?: string;
   sourceName?: string;
@@ -45,6 +46,7 @@ export function CodePanel({
   view?: "both" | "cobol" | "python";
   focusLine?: { line: number; tick: number } | null;
   pythonFocusLine?: { line: number; tick: number } | null;
+  scrollPythonToFocus?: boolean;
 }) {
   const [copied, setCopied] = useState("");
   const [message, setMessage] = useState("");
@@ -275,6 +277,7 @@ export function CodePanel({
                 wrap={wrap}
                 focusLine={pythonFocusLine}
                 findRequest={findPython}
+                scrollToFocus={scrollPythonToFocus}
                 onChange={(text) => {
                   setCopied("");
                   onEditPython(text);

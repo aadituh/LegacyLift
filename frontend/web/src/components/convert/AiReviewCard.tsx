@@ -16,7 +16,9 @@ export function AiReviewCard({
   draftPython = {},
   decisions = [],
   disabled = false,
+  isDeciding = false,
   onDecide,
+  onJumpPythonLine,
   onRestoreDraft,
   onRestoreAllDrafts,
 }: {
@@ -26,11 +28,13 @@ export function AiReviewCard({
   draftPython?: Record<string, string>;
   decisions?: ReviewDecision[];
   disabled?: boolean;
+  isDeciding?: boolean;
   onDecide?: (
     pythonName: string,
     lines: number[],
     decision: ReviewDecision["decision"],
   ) => void;
+  onJumpPythonLine?: (sourceName: string, pythonLines: number[]) => void;
   onRestoreDraft?: () => void;
   onRestoreAllDrafts?: () => void;
 }) {
@@ -229,8 +233,20 @@ export function AiReviewCard({
                                 <div className="suggestion-actions">
                                   <Button
                                     size="sm"
-                                    variant="secondary"
-                                    disabled={disabled || !onDecide}
+                                    variant={
+                                      choice?.decision === "approve"
+                                        ? "primary"
+                                        : "secondary"
+                                    }
+                                    disabled={
+                                      disabled ||
+                                      !onDecide ||
+                                      choice?.decision === "approve"
+                                    }
+                                    isPending={isDeciding}
+                                    aria-pressed={
+                                      choice?.decision === "approve"
+                                    }
                                     onClick={() =>
                                       onDecide?.(
                                         file.python_name,
@@ -239,12 +255,19 @@ export function AiReviewCard({
                                       )
                                     }
                                   >
-                                    Approve
+                                    {isDeciding ? "Applying…" : "Approve"}
                                   </Button>
                                   <Button
                                     size="sm"
                                     variant="secondary"
-                                    disabled={disabled || !onDecide}
+                                    disabled={
+                                      disabled ||
+                                      !onDecide ||
+                                      choice?.decision === "decline"
+                                    }
+                                    aria-pressed={
+                                      choice?.decision === "decline"
+                                    }
                                     onClick={() =>
                                       onDecide?.(
                                         file.python_name,
@@ -256,12 +279,35 @@ export function AiReviewCard({
                                     Decline
                                   </Button>
                                   {choice && (
-                                    <span className="hint">
+                                    <Badge
+                                      tone={
+                                        choice.decision === "approve"
+                                          ? "success"
+                                          : "info"
+                                      }
+                                    >
                                       {choice.decision === "approve"
                                         ? "In the Python"
                                         : "Rule-based line kept"}
-                                    </span>
+                                    </Badge>
                                   )}
+                                  {choice?.decision === "approve" &&
+                                    onJumpPythonLine &&
+                                    (f.python_lines?.length ?? 0) > 0 && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() =>
+                                          onJumpPythonLine(
+                                            file.source_name,
+                                            f.python_lines ?? [],
+                                          )
+                                        }
+                                      >
+                                        Show line{" "}
+                                        {formatLineList(f.python_lines)}
+                                      </Button>
+                                    )}
                                 </div>
                               </>
                             ) : (

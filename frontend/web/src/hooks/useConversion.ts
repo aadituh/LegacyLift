@@ -14,7 +14,7 @@ import {
 import { useWorkspace } from "./useWorkspace";
 import { readModelSelection } from "@/lib/model-selection";
 import { writeStored } from "@/lib/storage";
-import { pythonMap, savedPython } from "@/lib/saved-python";
+import { pythonMap, sameLines, savedPython } from "@/lib/saved-python";
 import { upsertDecision } from "@/lib/review-decisions";
 import type { ReviewDecision } from "@/types/api";
 export function useConversion() {
@@ -26,8 +26,8 @@ export function useConversion() {
   async function execute(
     kind: string,
     work: (id: string, version: number) => Promise<void>,
-  ) {
-    if (lock.current) return;
+  ): Promise<boolean> {
+    if (lock.current) return false;
     if (!state.ready || !state.project) {
       setState((s) => ({
         ...s,
@@ -35,7 +35,7 @@ export function useConversion() {
           ? "Backend is offline. Check the API connection, then try again."
           : "Create a project first.",
       }));
-      return;
+      return false;
     }
     const id = state.project.id;
     const version = revision.current;
@@ -43,9 +43,11 @@ export function useConversion() {
     setState((s) => ({ ...s, busy: kind, error: "" }));
     try {
       await work(id, version);
+      return activeId.current === id && revision.current === version;
     } catch (e) {
       if (activeId.current === id && revision.current === version)
         setState((s) => ({ ...s, error: (e as Error).message }));
+      return false;
     } finally {
       lock.current = false;
       setState((s) => ({ ...s, busy: "" }));
@@ -93,7 +95,7 @@ export function useConversion() {
               ? "Conversion saved. Verification is unavailable; you can review and download your Python draft."
               : verification.note || "Verification complete.",
         }));
-    });
+    }).then(() => undefined);
   const verify = () =>
     execute("verifying", async (id, version) => {
       const verification = await api.verifyProject(id);
@@ -106,7 +108,7 @@ export function useConversion() {
               ? "Verification is unavailable. Your saved Python draft is ready for review."
               : verification.note,
         }));
-    });
+    }).then(() => undefined);
   const review = () =>
     execute("reviewing", async (id, version) => {
       const review = await api.reviewProject(id, readModelSelection());
@@ -118,13 +120,20 @@ export function useConversion() {
           status: `AI review ${review.status === "clear" ? "found no concerns" : `found ${review.files.reduce((n, f) => n + (f.concerns ?? []).length, 0)} concern(s)`}.`,
         }));
       }
-    });
+    }).then(() => undefined);
   const decideSuggestion = (
     pythonName: string,
     lines: number[],
     decision: ReviewDecision["decision"],
-  ) =>
-    execute("deciding", async (id, version) => {
+  ) => {
+    const alreadyRecorded = decisionsRef.current.some(
+      (item) =>
+        item.python_name === pythonName &&
+        sameLines(item.python_lines, lines) &&
+        item.decision === decision,
+    );
+    if (alreadyRecorded) return Promise.resolve(false);
+    return execute("deciding", async (id, version) => {
       const next = upsertDecision(
         decisionsRef.current,
         reviewRef.current,
@@ -149,6 +158,7 @@ export function useConversion() {
             : `Declined the suggestion in ${pythonName}. The rule-based lines stay.`,
       }));
     });
+  };
   const restoreDraft = (pythonName: string) =>
     execute("restoring", async (id, version) => {
       const kept = decisionsRef.current
@@ -172,7 +182,7 @@ export function useConversion() {
         verification: null,
         status: `Restored the rule-based draft for ${pythonName}.`,
       }));
-    });
+    }).then(() => undefined);
   const restoreAllDrafts = () =>
     execute("restoring", async (id, version) => {
       const run = await api.restoreReview(id);
@@ -189,7 +199,7 @@ export function useConversion() {
         verification: null,
         status: "Restored the rule-based drafts for every file.",
       }));
-    });
+    }).then(() => undefined);
   const editPython = (text: string) =>
     setState((s) => ({
       ...s,

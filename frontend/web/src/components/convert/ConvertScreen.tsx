@@ -55,6 +55,21 @@ export function ConvertScreen() {
       sourceKey: `${projectId}:${source?.name}`,
     }));
   }
+  function jumpPythonLine(targetSourceName: string, pythonLines: number[]) {
+    if (!pythonLines.length) return;
+    const index = c.results.findIndex(
+      (item) => item.source_name === targetSourceName,
+    );
+    if (index >= 0 && index !== c.selectedIndex) c.select(index);
+    if (view !== "python") setView("both");
+    const targetLine = Math.min(...pythonLines);
+    setFocusLine((previous) => ({
+      line: 0,
+      pythonLine: targetLine,
+      tick: (previous?.tick ?? 0) + 1,
+      sourceKey: `${projectId}:${targetSourceName}`,
+    }));
+  }
   if (!projectId || p.notFound) return <ProjectNotFound />;
   if (!p.project || p.project.id !== projectId)
     return p.error && !p.loadingId ? (
@@ -233,6 +248,11 @@ export function ConvertScreen() {
                         ? { line: focusLine.pythonLine, tick: focusLine.tick }
                         : null
                     }
+                    scrollPythonToFocus={
+                      focusLine?.sourceKey === `${projectId}:${source?.name}` &&
+                      focusLine.line === 0 &&
+                      Boolean(focusLine.pythonLine)
+                    }
                     cobol={source?.content}
                     python={current?.python}
                     pythonName={current?.python_name}
@@ -273,6 +293,7 @@ export function ConvertScreen() {
                     source={source}
                     files={p.project.files}
                     onJumpLine={jumpLine}
+                    onJumpPythonLine={jumpPythonLine}
                   />
                 </div>
               </div>

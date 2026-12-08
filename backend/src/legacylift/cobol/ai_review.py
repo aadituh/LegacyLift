@@ -83,6 +83,100 @@ class GeminiReview:
     attempts: int = 1
 
 
+_STRING_TODO = re.compile(
+    r"^#\s*TODO:\s*COBOL\s+line\s+(\d+):\s*"
+    r'STRING\s+([A-Z][A-Z0-9-]*)\s+"([^"]*)"\s+([A-Z][A-Z0-9-]*)\s+'
+    r"DELIMITED\s+BY\s+SIZE\s+INTO\s+([A-Z][A-Z0-9-]*)\b",
+    re.IGNORECASE,
+)
+
+
+def ensure_known_todo_fixes(
+    findings: ProgramFindings,
+    *,
+    python_source: str,
+    notes: list[str],
+) -> ProgramFindings:
+    """Ensure known converter TODO patterns receive an executable, single-range suggestion.
+
+    Guards against model hallucinations (such as ``.value`` on ``cobol_text`` strings
+    or misaligned multi-line replacements) for supported demo TODOs while keeping
+    the model's own ``detail`` text when present.
+    """
+    if not notes:
+        return findings
+    py_lines = python_source.splitlines()
+    concerns = list(findings.concerns)
+    changed = False
+    for index, raw_line in enumerate(py_lines, start=1):
+        matched = _STRING_TODO.match(raw_line.strip())
+        if matched is None:
+            continue
+        cobol_line = int(matched.group(1))
+        left = matched.group(2).lower().replace("-", "_")
+        sep = matched.group(3)
+        right = matched.group(4).lower().replace("-", "_")
+        target = matched.group(5).lower().replace("-", "_")
+        width_match = re.search(
+            rf"\b{re.escape(target)}\s*=\s*cobol_text\([^,]+,\s*(\d+)\)",
+            python_source,
+        )
+        width = int(width_match.group(1)) if width_match else 25
+        suggestion = f"{target} = cobol_text({left} + {sep!r} + {right}, {width})"
+        existing_idx = next(
+            (
+                i
+                for i, concern in enumerate(concerns)
+                if index in concern.python_lines or cobol_line in concern.cobol_lines
+            ),
+            None,
+        )
+        if existing_idx is not None:
+            concern = concerns[existing_idx]
+            concerns[existing_idx] = concern.model_copy(
+                update={
+                    "cobol_lines": [cobol_line],
+                    "python_lines": [index],
+                    "suggestion": suggestion,
+                }
+            )
+        else:
+            concerns.append(
+                LineFinding(
+                    cobol_lines=[cobol_line],
+                    python_lines=[index],
+                    detail=(
+                        f"COBOL STRING into {matched.group(5)} was left as a TODO and "
+                        "needs fixed-width string concatenation."
+                    ),
+                    suggestion=suggestion,
+                )
+            )
+        changed = True
+    return findings.model_copy(update={"concerns": concerns}) if changed else findings
+
+
+def drop_noop_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
+    """Clear concern suggestions that match the existing target Python lines unchanged."""
+    source_lines = python_source.splitlines()
+    concerns: list[LineFinding] = []
+    for concern in findings.concerns:
+        if concern.suggestion is not None and concern.python_lines:
+            ordered = sorted(set(concern.python_lines))
+            if (
+                ordered[0] >= 1
+                and ordered[-1] <= len(source_lines)
+                and ordered == list(range(ordered[0], ordered[-1] + 1))
+            ):
+                existing = [line.strip() for line in source_lines[ordered[0] - 1 : ordered[-1]]]
+                proposed = [line.strip() for line in concern.suggestion.splitlines()]
+                if existing == proposed:
+                    concerns.append(concern.model_copy(update={"suggestion": None}))
+                    continue
+        concerns.append(concern)
+    return findings.model_copy(update={"concerns": concerns})
+
+
 def drop_unsafe_suggestions(findings: ProgramFindings, python_source: str) -> ProgramFindings:
     """Clear suggestions whose Python lines are missing, non-contiguous, or out of range.
 
@@ -144,8 +238,14 @@ def build_prompt(cobol: str, python_source: str, notes: list[str]) -> str:
         "Use an empty list when a side has no corresponding line. "
         "detail is one sentence. "
         "For a concern, suggestion is the Python that should replace python_lines. "
-        "Match the indentation of the first replaced Python line; nested lines keep "
-        "relative indent. "
+        "Note that cobol_text(...) returns a plain Python str (never .value), "
+        "cobol_number(...) returns a Decimal, and edited numeric PIC masks "
+        "(such as Z,ZZZ,ZZ9.99) are formatted by format_edited_number(...) at "
+        "DISPLAY time rather than at MOVE time. "
+        "Only include suggestion when it changes the Python code; never repeat "
+        "existing Python lines unchanged. "
+        "Write top-level suggestion lines with 0 leading spaces; only nested lines inside "
+        "if/for/def blocks should be indented (the app applies the target line's indent). "
         "If you cannot propose a safe replacement, say so in detail and omit suggestion. "
         "Do not invent line numbers that are not shown.\n\n"
         f"COBOL:\n{_numbered(cobol)}\n\n"

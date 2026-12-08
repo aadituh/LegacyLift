@@ -407,3 +407,89 @@ def test_gemini_http_error_is_502(tmp_path, monkeypatch):
         502,
         "Gemini rejected the AI review request.",
     )
+
+
+def test_auditrpt_string_todo_gets_executable_suggestion(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from legacylift.cobol.converter import run_and_verify_python
+
+    client = make_client(tmp_path, gemini_api_key="test-key")
+    created = client.post("/api/projects/demo").json()
+    project = f"/api/projects/{created['id']}"
+    converted = client.post(f"{project}/convert").json()
+    auditrpt = next(f for f in converted["files"] if f["source_name"] == "AUDITRPT.cbl")
+    assert len(auditrpt["notes"]) == 1
+
+    # Simulate a model returning a broken `.value` suggestion on AUDITRPT and clean elsewhere.
+    def fake_review(prompt, *, api_key, timeout):
+        if "AUDITRPT" in prompt:
+            return ProgramFindings(
+                matches=[],
+                concerns=[
+                    LineFinding(
+                        cobol_lines=[18],
+                        python_lines=[14, 15],
+                        detail="STRING statement was left as a TODO.",
+                        suggestion='ws_title = cobol_text(ws_a.value + " - " + ws_b.value, 25)\n    print(ws_title)',
+                    )
+                ],
+            )
+        return ProgramFindings(matches=[], concerns=[])
+
+    monkeypatch.setattr("legacylift.services.projects.request_gemini_review", fake_review)
+    reviewed = client.post(f"{project}/ai-review").json()
+    auditrpt_review = next(f for f in reviewed["files"] if f["source_name"] == "AUDITRPT.cbl")
+    concern = auditrpt_review["concerns"][0]
+    assert concern["python_lines"] == [14]
+    assert concern["suggestion"] == "ws_title = cobol_text(ws_a + ' - ' + ws_b, 25)"
+
+    approved = client.post(
+        f"{project}/review-decisions",
+        json={
+            "decisions": [
+                {
+                    "python_name": "AUDITRPT.py",
+                    "python_lines": concern["python_lines"],
+                    "decision": "approve",
+                }
+            ]
+        },
+    ).json()
+    updated = next(f for f in approved["files"] if f["python_name"] == "AUDITRPT.py")
+    assert updated["notes"] == []
+    assert updated["status"] == "draft"
+    expected_out = (
+        Path(__file__).resolve().parent / "data" / "recorded" / "AUDITRPT.out"
+    ).read_text(encoding="utf-8")
+    result = run_and_verify_python(updated["python"], expected_out)
+    assert result.passed is True, result.error
+
+
+def test_review_drops_noop_identical_suggestions(tmp_path, monkeypatch):
+    client = make_client(tmp_path, gemini_api_key="test-key")
+    created = client.post("/api/projects", json={"name": "Noop"}).json()
+    project = f"/api/projects/{created['id']}"
+    client.post(f"{project}/files", files=[("files", ("hello.cbl", HELLO))])
+    converted = client.post(f"{project}/convert").json()
+    lines = converted["files"][0]["python"].splitlines()
+    target_idx = next(i + 1 for i, line in enumerate(lines) if "print(" in line)
+    unchanged = lines[target_idx - 1].strip()
+
+    monkeypatch.setattr(
+        "legacylift.services.projects.request_gemini_review",
+        lambda *args, **kwargs: ProgramFindings(
+            matches=[],
+            concerns=[
+                LineFinding(
+                    cobol_lines=[9],
+                    python_lines=[target_idx],
+                    detail="Already identical.",
+                    suggestion=unchanged,
+                )
+            ],
+        ),
+    )
+    concerns = client.post(f"{project}/ai-review").json()["files"][0]["concerns"]
+    assert concerns[0]["detail"] == "Already identical."
+    assert concerns[0]["suggestion"] is None

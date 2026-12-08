@@ -2,9 +2,11 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { LineFinding, ReviewDecision, SourceFile } from "@/types/api";
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TextPreview } from "@/components/ui/TextPreview";
+import { formatLineList } from "@/lib/format";
 import { groupReviewNotes, mapSuggestionsToNotes } from "@/lib/review-notes";
 import { sameLines } from "@/lib/saved-python";
 import { SuggestionBlocks } from "./SuggestionBlocks";
@@ -22,7 +24,9 @@ export function ReviewNotes({
   pythonName = "",
   decisions = [],
   disabled = false,
+  isDeciding = false,
   onDecide,
+  onJumpPythonLine,
 }: {
   notes: string[];
   source?: SourceFile;
@@ -33,11 +37,13 @@ export function ReviewNotes({
   pythonName?: string;
   decisions?: ReviewDecision[];
   disabled?: boolean;
+  isDeciding?: boolean;
   onDecide?: (
     pythonName: string,
     lines: number[],
     decision: ReviewDecision["decision"],
   ) => void;
+  onJumpPythonLine?: (pythonLines: number[]) => void;
 }) {
   const locate = useMemo(
     () => (source ? buildSourceLocations(source, files) : () => null),
@@ -192,8 +198,19 @@ export function ReviewNotes({
                                   <div className="suggestion-actions">
                                     <Button
                                       size="sm"
-                                      variant="secondary"
-                                      disabled={disabled}
+                                      variant={
+                                        choice?.decision === "approve"
+                                          ? "primary"
+                                          : "secondary"
+                                      }
+                                      disabled={
+                                        disabled ||
+                                        choice?.decision === "approve"
+                                      }
+                                      isPending={isDeciding}
+                                      aria-pressed={
+                                        choice?.decision === "approve"
+                                      }
                                       onClick={() =>
                                         onDecide(
                                           pythonName,
@@ -202,12 +219,18 @@ export function ReviewNotes({
                                         )
                                       }
                                     >
-                                      Approve
+                                      {isDeciding ? "Applying…" : "Approve"}
                                     </Button>
                                     <Button
                                       size="sm"
                                       variant="secondary"
-                                      disabled={disabled}
+                                      disabled={
+                                        disabled ||
+                                        choice?.decision === "decline"
+                                      }
+                                      aria-pressed={
+                                        choice?.decision === "decline"
+                                      }
                                       onClick={() =>
                                         onDecide(
                                           pythonName,
@@ -219,12 +242,35 @@ export function ReviewNotes({
                                       Decline
                                     </Button>
                                     {choice && (
-                                      <span className="hint">
+                                      <Badge
+                                        tone={
+                                          choice.decision === "approve"
+                                            ? "success"
+                                            : "info"
+                                        }
+                                      >
                                         {choice.decision === "approve"
                                           ? "In the Python"
                                           : "Rule-based line kept"}
-                                      </span>
+                                      </Badge>
                                     )}
+                                    {choice?.decision === "approve" &&
+                                      onJumpPythonLine &&
+                                      (finding.python_lines?.length ?? 0) >
+                                        0 && (
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          onClick={() =>
+                                            onJumpPythonLine(
+                                              finding.python_lines ?? [],
+                                            )
+                                          }
+                                        >
+                                          Show line{" "}
+                                          {formatLineList(finding.python_lines)}
+                                        </Button>
+                                      )}
                                   </div>
                                 )}
                               </div>

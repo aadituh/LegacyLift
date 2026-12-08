@@ -76,3 +76,34 @@ it("leaves a single Python file on its own download button", () => {
   );
   expect(screen.queryByRole("button", { name: /Download \.zip/ })).toBeNull();
 });
+
+it("triggers preview callbacks for audit-report.csv and audit-report.pdf", () => {
+  const onPreviewCsv = vi.fn();
+  const onPreviewPdf = vi.fn();
+  render(
+    <DownloadList
+      files={[draft("AUDITRPT", "print('ok')\n")]}
+      verification={{
+        project_id: "1",
+        run_id: "2",
+        passed: true,
+        status: "verified",
+        note: "",
+        files: [],
+      }}
+      onDownloadPython={() => undefined}
+      onDownloadReport={() => undefined}
+      onDownloadSnapshot={() => undefined}
+      onPreviewCsv={onPreviewCsv}
+      onPreviewPdf={onPreviewPdf}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /Preview\s*audit-report\.csv/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /Preview\s*audit-report\.pdf/ }),
+  );
+  expect(onPreviewCsv).toHaveBeenCalledTimes(1);
+  expect(onPreviewPdf).toHaveBeenCalledTimes(1);
+});
