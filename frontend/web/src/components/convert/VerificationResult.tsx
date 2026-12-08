@@ -1,24 +1,86 @@
 "use client";
 import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { AlertTriangle, Info, ShieldCheck } from "lucide-react";
 import type { VerifyResponse } from "@/types/api";
 import { Card } from "@/components/ui/Card";
 import { Badge, statusTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Spinner";
 import { formatRunStatus, outputLines, verificationStatus } from "@/lib/format";
+
+function VerificationErrorNotice({
+  error,
+  status,
+  compact = false,
+}: {
+  error: string;
+  status: string;
+  compact?: boolean;
+}) {
+  if (status === "not_verified") {
+    if (compact) return null;
+    const isOff = error.includes("LEGACYLIFT_ENABLE_RUNNER");
+    return (
+      <div className="verification-callout warning" role="note">
+        <div className="verification-callout-title">
+          <Info size={16} aria-hidden="true" />
+          <strong>
+            {isOff
+              ? "GnuCOBOL runner is turned off"
+              : "GnuCOBOL runner is unavailable"}
+          </strong>
+        </div>
+        {isOff ? (
+          <ul className="verification-callout-list">
+            <li>
+              <strong>Full local stack:</strong> Run{" "}
+              <code>docker compose up --build</code> to start the isolated
+              runner container automatically.
+            </li>
+            <li>
+              <strong>Custom API setup:</strong> Set{" "}
+              <code>LEGACYLIFT_ENABLE_RUNNER=true</code> where the runner
+              container is reachable.
+            </li>
+          </ul>
+        ) : (
+          <p className="verification-callout-text">{error}</p>
+        )}
+        <details className="verification-raw-details">
+          <summary>Technical details</summary>
+          <code>{error}</code>
+        </details>
+      </div>
+    );
+  }
+  if (status === "mismatch" && error.trim() === "The outputs differ.") {
+    return null;
+  }
+  return (
+    <div className="verification-callout danger" role="alert">
+      <div className="verification-callout-title">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <strong>Execution error</strong>
+      </div>
+      <pre className="verification-error-log">{error}</pre>
+    </div>
+  );
+}
+
 export function VerificationResult({
   fileName,
   verification,
   isVerifying = false,
   calledBy,
   level = 2,
+  compactUnavailable = false,
 }: {
   fileName: string;
   verification: VerifyResponse | null;
   isVerifying?: boolean;
   calledBy?: string;
   level?: 2 | 3;
+  compactUnavailable?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [differencesOnly, setDifferencesOnly] = useState(false);
@@ -63,15 +125,13 @@ export function VerificationResult({
                   : "Outputs differed or a program failed."}
             </span>
           </div>
-          {file?.error &&
-            (status === "not_verified" ? (
-              <details>
-                <summary>Verification details</summary>
-                <p className="hint">{file.error}</p>
-              </details>
-            ) : (
-              <p className="notice danger">{file.error}</p>
-            ))}
+          {file?.error && (
+            <VerificationErrorNotice
+              error={file.error}
+              status={status}
+              compact={compactUnavailable}
+            />
+          )}
           {count > 0 && (
             <>
               <div className="verification-line-tools">

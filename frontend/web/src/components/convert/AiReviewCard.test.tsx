@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { AIReviewResponse } from "@/types/api";
 import { AiReviewCard } from "./AiReviewCard";
 
@@ -150,4 +150,43 @@ it("expands and collapses every file in the AI review", () => {
       .closest("details")
       ?.hasAttribute("open"),
   ).toBe(false);
+});
+
+it("disables Approve once already approved so re-clicking cannot loop", () => {
+  const onDecide = vi.fn();
+  render(
+    <AiReviewCard
+      review={{
+        ...review,
+        files: [
+          {
+            ...review.files[0],
+            concerns: [
+              {
+                detail: "Missing title concatenation.",
+                python_lines: [14],
+                suggestion: "ws_title = cobol_text(ws_a + ' - ' + ws_b, 25)",
+              },
+            ],
+          },
+        ],
+      }}
+      isReviewing={false}
+      fileName="BANK.cbl"
+      decisions={[
+        { python_name: "BANK.py", python_lines: [14], decision: "approve" },
+      ]}
+      onDecide={onDecide}
+    />,
+  );
+  const approveBtn = screen.getByRole("button", {
+    name: "Approve",
+  }) as HTMLButtonElement;
+  const declineBtn = screen.getByRole("button", {
+    name: "Decline",
+  }) as HTMLButtonElement;
+  expect(approveBtn.disabled).toBe(true);
+  expect(declineBtn.disabled).toBe(false);
+  fireEvent.click(approveBtn);
+  expect(onDecide).not.toHaveBeenCalled();
 });

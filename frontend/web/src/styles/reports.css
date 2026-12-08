@@ -66,7 +66,88 @@
 }
 .verification-result .notice,
 .verification-result details {
-  margin-top: 16px;
+  margin-top: 14px;
+}
+.verification-callout {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: grid;
+  gap: 8px;
+}
+.verification-callout.warning {
+  border-color: #e8d5a4;
+  background: #fffae9;
+  color: #6b480c;
+}
+.verification-callout.danger {
+  border-color: #e7b9c2;
+  background: #fff0f2;
+  color: #8c2635;
+}
+[data-theme="dark"] .verification-callout.warning {
+  border-color: #63512b;
+  background: #332a19;
+  color: #f4ce7a;
+}
+[data-theme="dark"] .verification-callout.danger {
+  border-color: #6f3548;
+  background: #3a202c;
+  color: #ffa6b5;
+}
+.verification-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.verification-callout-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.verification-callout-list code,
+.verification-raw-details code {
+  font-size: 12.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.14);
+}
+.verification-callout-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.verification-raw-details {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.verification-raw-details summary {
+  cursor: pointer;
+  opacity: 0.85;
+}
+.verification-raw-details code {
+  display: block;
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.verification-error-log {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.14);
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .verification-line-tools {
   display: flex;
@@ -91,13 +172,12 @@
 }
 .output-table {
   border-collapse: collapse;
-  font-size: 14px;
-  width: max-content;
-  min-width: 100%;
+  font-size: 13.5px;
+  width: 100%;
 }
 .output-table th,
 .output-table td {
-  padding: 7px 12px;
+  padding: 7px 10px;
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
@@ -348,6 +428,126 @@
 .audit-list .badge {
   flex-shrink: 0;
   margin-top: 2px;
+}
+.report-download.selected {
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+.csv-preview-wrap,
+.pdf-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.csv-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.csv-preview-toolbar .hint {
+  margin: 0;
+}
+.csv-tables-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.csv-table-section h3 {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.csv-table th,
+.csv-table td {
+  vertical-align: top;
+}
+.csv-table pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.pdf-sheet {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #17212b;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+}
+.pdf-sheet-banner {
+  background: #102a43;
+  color: #ffffff;
+  padding: 18px 24px 16px;
+  border-bottom: 3px solid #12807a;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pdf-sheet-banner strong {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.pdf-sheet-banner span {
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+.pdf-sheet-body {
+  padding: 20px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 540px;
+  overflow: auto;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.pdf-spacer {
+  height: 6px;
+}
+.pdf-section-heading {
+  margin: 12px 0 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #d5dfe8;
+  color: #102a43;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.pdf-program-heading {
+  margin: 6px 0 0;
+  color: #102a43;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.pdf-verdict {
+  margin: 4px 0 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.pdf-verdict.match {
+  color: #15803d;
+}
+.pdf-verdict.differs {
+  color: #b91c1c;
+}
+.pdf-code-line {
+  margin: 0;
+  padding: 3px 10px;
+  background: #f4f7fa;
+  border-left: 2px solid #cbd5e1;
+  color: #243b53;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pdf-body-line {
+  margin: 0;
+  color: #334e68;
+  overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: no-preference) {
   .indeterminate > span {

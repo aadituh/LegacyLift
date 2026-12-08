@@ -16,19 +16,25 @@ export function DownloadList({
   selectedIndex = 0,
   verification,
   showReport = true,
+  activePreview,
   onDownloadPython,
   onDownloadReport,
   onDownloadSnapshot,
   onPreview,
+  onPreviewCsv,
+  onPreviewPdf,
 }: {
   files: ConvertedFile[];
   selectedIndex?: number;
   verification?: VerifyResponse | null;
   showReport?: boolean;
+  activePreview?: string;
   onDownloadPython: (index: number) => void;
   onDownloadReport?: () => void;
   onDownloadSnapshot?: () => void;
   onPreview?: (index: number) => void;
+  onPreviewCsv?: () => void;
+  onPreviewPdf?: () => void;
 }) {
   function downloadAll() {
     saveBlob(
@@ -38,6 +44,7 @@ export function DownloadList({
       "python-drafts.zip",
     );
   }
+  const showingReport = activePreview === "csv" || activePreview === "pdf";
   return (
     <Card title="Downloads" actions={<Download size={21} aria-hidden="true" />}>
       {!files.length ? (
@@ -48,7 +55,9 @@ export function DownloadList({
         <ul className="download-list">
           {files.map((file, i) => (
             <li
-              className={selectedIndex === i ? "selected" : ""}
+              className={
+                !showingReport && selectedIndex === i ? "selected" : ""
+              }
               key={file.python_name}
             >
               <span className="file-icon program">
@@ -89,7 +98,9 @@ export function DownloadList({
         </div>
       )}
       {showReport && (
-        <div className="report-download">
+        <div
+          className={`report-download ${activePreview === "csv" ? "selected" : ""}`}
+        >
           <span className="file-icon data">
             <FileSpreadsheet size={22} aria-hidden="true" />
           </span>
@@ -98,9 +109,14 @@ export function DownloadList({
             <p className="hint">
               {verification
                 ? "Saved draft verification · output comparison"
-                : "Verify the project first to create the report."}
+                : "Verify the project first to include output comparison."}
             </p>
           </div>
+          {onPreviewCsv && (
+            <Button size="sm" onClick={onPreviewCsv}>
+              Preview<span className="sr-only"> audit-report.csv</span>
+            </Button>
+          )}
           <Button size="sm" onClick={onDownloadReport} disabled={!verification}>
             <Download size={16} aria-hidden="true" />
             Download .csv
@@ -108,7 +124,9 @@ export function DownloadList({
         </div>
       )}
       {showReport && onDownloadSnapshot && (
-        <div className="report-download">
+        <div
+          className={`report-download ${activePreview === "pdf" ? "selected" : ""}`}
+        >
           <span className="file-icon data">
             <FileText size={22} aria-hidden="true" />
           </span>
@@ -119,6 +137,11 @@ export function DownloadList({
               is included.
             </p>
           </div>
+          {onPreviewPdf && (
+            <Button size="sm" onClick={onPreviewPdf}>
+              Preview<span className="sr-only"> audit-report.pdf</span>
+            </Button>
+          )}
           <Button size="sm" onClick={onDownloadSnapshot}>
             <Download size={16} aria-hidden="true" />
             Download .pdf

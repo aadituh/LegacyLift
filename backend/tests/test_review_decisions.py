@@ -287,6 +287,47 @@ def test_approving_todo_fix_clears_resolved_notes_and_sets_draft_status(tmp_path
     assert "# TODO:" not in run.files[0].python
 
 
+def test_multidirectional_approve_decline_restore_and_verify(tmp_path, monkeypatch):
+    from legacylift.storage import ProjectStore
+
+    service = ProjectService(ProjectStore(tmp_path, max_projects=10))
+    project, original = _seed(service)
+    seen: list[str] = []
+
+    def fake_verify(_runner, _project, files):
+        seen.append(files[0].python)
+        return RunStatus.VERIFIED, []
+
+    monkeypatch.setattr("legacylift.services.projects.verify_project", fake_verify)
+
+    # Approve -> Verify uses approved Python
+    approved = service.decide(project, [_choice("hello.py", [2], ReviewAction.APPROVE)])
+    assert approved.files[0].python == "print(1)\nprint(fee)\nprint(3)\n"
+    service.verify(project)
+
+    # Switch direction: Decline the same concern -> reverts line 2 back to original draft
+    declined = service.decide(project, [_choice("hello.py", [2], ReviewAction.DECLINE)])
+    assert declined.files[0].python == original
+    assert declined.decisions[0].decision == ReviewAction.DECLINE
+    service.verify(project)
+
+    # Re-approve -> Restore -> Re-approve -> Verify
+    reapproved = service.decide(project, [_choice("hello.py", [2], ReviewAction.APPROVE)])
+    assert reapproved.files[0].python == "print(1)\nprint(fee)\nprint(3)\n"
+    restored = service.restore(project)
+    assert restored.files[0].python == original
+    assert restored.decisions == []
+    final_approve = service.decide(project, [_choice("hello.py", [2], ReviewAction.APPROVE)])
+    assert final_approve.files[0].python == "print(1)\nprint(fee)\nprint(3)\n"
+    service.verify(project)
+
+    assert seen == [
+        "print(1)\nprint(fee)\nprint(3)\n",
+        original,
+        "print(1)\nprint(fee)\nprint(3)\n",
+    ]
+
+
 def _choice(python_name: str, python_lines: list[int], decision: ReviewAction):
     from legacylift.models import ReviewDecision
 

@@ -59,12 +59,25 @@ export function AuditReport({
           <>
             {verification ? (
               <>
+                {verification.status === "not_verified" &&
+                  verification.files.length > 0 && (
+                    <div className="verification-callout warning" role="note">
+                      <div className="verification-callout-title">
+                        <strong>GnuCOBOL verification is unavailable</strong>
+                      </div>
+                      <p className="verification-callout-text">
+                        {verification.note ||
+                          "Run docker compose up --build (or set LEGACYLIFT_ENABLE_RUNNER=true where the runner container is available) to compare COBOL and Python outputs."}
+                      </p>
+                    </div>
+                  )}
                 {verification.files.map((file) => (
                   <VerificationResult
                     key={file.source_name}
                     fileName={file.source_name}
                     verification={verification}
                     level={3}
+                    compactUnavailable={verification.status === "not_verified"}
                   />
                 ))}
                 {!verification.files.length && (
